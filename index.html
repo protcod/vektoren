@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bewegungen in 2D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+/* Plan: Karopapier-Heft. Ruhige blaue Tinte auf kühlem Papier, drei feste Kurvenfarben
+   (k blau, k_v rot-orange, K' grün) wie im Unterricht. Eine Spalte, Karten pro Schritt. */
+:root{
+  --bg:#F3F6FB; --card:#FFFFFF; --ink:#15213B; --muted:#56627C; --line:#D5DDEB;
+  --accent:#1F5FD0; --accent-ink:#FFFFFF; --soft:#E7EEFC; --eq:#EEF3FB; --grid:#E3E9F3;
+  --cK:#445680; --ck:#1F5FD0; --ckv:#C8501A; --ckp:#0E8F6B;
+  --good:#0B6B4F; --goodbg:#E0F4EC; --warn:#8A5600; --warnbg:#FFF0D2; --bad:#A8231B; --badbg:#FCE6E3;
+  --body:'Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --math:'STIX Two Text','Cambria Math',Cambria,'Times New Roman',serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1424; --card:#161F35; --ink:#E8EDF8; --muted:#9FABC7; --line:#2A3654;
+    --accent:#7AA7FF; --accent-ink:#0B1226; --soft:#1E2B4A; --eq:#1B2640; --grid:#202C48;
+    --cK:#9DB0DB; --ck:#6FA2FF; --ckv:#FF9460; --ckp:#3FD1A3;
+    --good:#4FD6A8; --goodbg:#12362B; --warn:#F3B65A; --warnbg:#3A2C10; --bad:#FF8A80; --badbg:#3F1A18;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1424; --card:#161F35; --ink:#E8EDF8; --muted:#9FABC7; --line:#2A3654;
+  --accent:#7AA7FF; --accent-ink:#0B1226; --soft:#1E2B4A; --eq:#1B2640; --grid:#202C48;
+  --cK:#9DB0DB; --ck:#6FA2FF; --ckv:#FF9460; --ckp:#3FD1A3;
+  --good:#4FD6A8; --goodbg:#12362B; --warn:#F3B65A; --warnbg:#3A2C10; --bad:#FF8A80; --badbg:#3F1A18;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.55;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;background-attachment:scroll}
+h1,h2,h3{text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:clamp(1.55rem,4.5vw,2.1rem);letter-spacing:-.01em}
+h2{font-size:1.2rem}
+h3{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 .4rem}
+p{margin:.5rem 0}
+.wrap{max-width:780px;margin:0 auto;padding:0 16px 80px}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+/* Kopf und Fortschritt */
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--line)}
+.top-in{max-width:780px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:12px}
+.prog-txt{font-size:.85rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .4s}
+.reset{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;padding:4px 10px;font-size:.8rem}
+.intro{padding:28px 0 8px}
+.intro p.lead{font-size:1.08rem;color:var(--muted);max-width:60ch}
+
+/* Karten */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;margin:16px 0;
+  box-shadow:0 1px 0 rgba(0,0,0,.03);scroll-margin-top:64px}
+.card header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;
+  display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.card[data-stage="done"] .num{background:var(--good);color:#fff}
+.tag{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--warnbg);color:var(--warn);
+  border-radius:99px;padding:2px 9px}
+.check{margin-left:auto;color:var(--good);font-weight:700;display:none}
+.card[data-stage="done"] .check{display:block}
+.card[data-stage="locked"]{display:none}
+.card:not([data-stage="done"]){border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.sit{border-left:6px solid var(--accent)}
+
+.result,.explain,.a-result,.a-explain,.a-done,.tip{display:none}
+.card[data-stage="task"] .a-task{display:flex}
+.card[data-stage="result"] .result{display:block}
+.card[data-stage="result"] .a-result{display:flex}
+.card[data-stage="explain"] .result,.card[data-stage="explain"] .explain{display:block}
+.card[data-stage="explain"] .a-explain{display:flex}
+.card[data-stage="done"] .task{display:none}
+.card[data-stage="done"] .result{display:block}
+.card[data-stage="done"] .a-done{display:flex}
+.card[data-stage="done"].rev .task,.card[data-stage="done"].rev .explain{display:block}
+.card[data-stage="task"] .tip:not([hidden]){display:block}
+.card .a-task,.card .a-result,.card .a-explain,.card .a-done{flex-wrap:wrap;gap:10px;margin-top:14px}
+.result{background:var(--goodbg);border-radius:10px;padding:12px 14px;margin-top:14px}
+.result h3{color:var(--good)}
+.explain{background:var(--soft);border-radius:10px;padding:12px 14px;margin-top:14px}
+.explain h3{color:var(--accent)}
+.tip{background:var(--warnbg);color:var(--ink);border-radius:10px;padding:10px 14px;margin-top:12px}
+.tip b{color:var(--warn)}
+.task ol,.task ul,.explain ol,.explain ul,.result ul{margin:.4rem 0;padding-left:1.3rem}
+.task li,.explain li{margin:.2rem 0}
+
+.btn{border-radius:10px;padding:10px 16px;border:2px solid transparent;font-weight:700;min-height:44px}
+.pri{background:var(--accent);color:var(--accent-ink)}
+.sec{background:transparent;border-color:var(--accent);color:var(--accent)}
+.ter{background:transparent;color:var(--muted);border-color:var(--line)}
+.btn:hover{filter:brightness(1.07)}
+
+/* Mathe */
+.m,.eq{font-family:var(--math);font-size:1.1em}
+.eq{display:block;background:var(--eq);border-radius:8px;padding:8px 12px;margin:.5rem 0;overflow-x:auto;font-size:1.2rem;line-height:1.9}
+.eq .ln{display:block}
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.15;margin:0 .15em;font-size:.95em}
+.frac>span:first-child{border-bottom:1.5px solid currentColor;padding:0 .25em .06em}
+.frac>span:last-child{padding:.06em .25em 0}
+sub,sup{line-height:0}
+pre.div{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;background:var(--eq);border-radius:8px;padding:10px 12px;overflow-x:auto;margin:.5rem 0;line-height:1.5}
+
+/* Grafiken */
+svg.plot{width:100%;max-width:620px;height:auto;display:block;margin:.4rem auto}
+.plot .gl{stroke:var(--grid);stroke-width:1}
+.plot .ax{stroke:var(--ink);stroke-width:1.5}
+.plot .tl{fill:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums}
+.plot .al{fill:var(--muted);font-size:14px}
+.plot path{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.plot .cK{stroke:var(--cK)} .plot .ck{stroke:var(--ck)} .plot .ckv{stroke:var(--ckv);stroke-dasharray:8 5}
+.plot .ckp{stroke:var(--ckp);stroke-dasharray:12 4 2 4}
+.plot .pt{fill:var(--ink);stroke:var(--card);stroke-width:2}
+.plot .an{fill:var(--ink);font-size:15px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.plot .sec-l{stroke:var(--ckv);stroke-width:3;stroke-linecap:round}
+.plot .proj{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 4;opacity:.7}
+.plot .pl{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:3 4}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.88rem;color:var(--muted);margin:.3rem 0}
+.legend>span{display:inline-flex;align-items:center;gap:6px}.legend em{font-style:normal}
+.legend i{display:inline-block;width:26px;height:0;border-top:3px solid}
+.legend .lK{border-color:var(--cK)} .legend .lk{border-color:var(--ck)}
+.legend .lkv{border-color:var(--ckv);border-top-style:dashed} .legend .lkp{border-color:var(--ckp);border-top-style:dashed}
+
+/* Labore */
+.lab{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:12px 0;background:color-mix(in srgb,var(--card) 70%,var(--eq))}
+.lab label{font-weight:700}
+input[type=range]{width:100%;accent-color:var(--accent);height:34px}
+input[type=number]{font:inherit;width:6.5em;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.readout>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.readout small{display:block;color:var(--muted);font-size:.78rem}
+.readout b{font-family:var(--math);font-size:1.2rem;font-variant-numeric:tabular-nums}
+.fb{font-weight:700;margin-left:6px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{min-width:56px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-family:var(--math);font-size:1.1rem;font-weight:600}
+.chip.zero{border-color:var(--good);background:var(--goodbg);color:var(--good)}
+.chip.tried{border-color:var(--bad);background:var(--badbg);color:var(--bad)}
+.probe{font-family:var(--math);font-size:1.1rem;min-height:3.2em;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pill{display:inline-block;border-radius:99px;padding:3px 12px;font-weight:700;font-size:.92rem}
+.pill.bad{background:var(--badbg);color:var(--bad)} .pill.warn{background:var(--warnbg);color:var(--warn)}
+.pill.good{background:var(--goodbg);color:var(--good)}
+.q{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.q p{margin:0 0 6px;font-weight:700}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;padding:9px 12px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.opt.right{border-color:var(--good);background:var(--goodbg)}
+.opt.wrong{border-color:var(--bad);background:var(--badbg)}
+.why{display:none;margin-top:6px;font-size:.95rem;color:var(--muted)}
+.q.shown .why{display:block}
+table.t{border-collapse:collapse;width:100%;font-size:.85rem;font-variant-numeric:tabular-nums}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:right;vertical-align:middle}.pill{white-space:nowrap}.readout .pill{white-space:normal}
+table.t th:first-child,table.t td:first-child{text-align:left}
+.tablewrap{overflow-x:auto}
+.final{border:2px solid var(--good);background:var(--card)}
+button[hidden]{display:none}
+.eq .ln.eqo{display:flex;justify-content:space-between;align-items:center;gap:6px 18px;flex-wrap:wrap}
+.eqo .op{color:var(--muted);font-size:1rem;white-space:nowrap}
+.merk{border:2px solid var(--accent);background:var(--card);border-radius:10px;padding:10px 14px;margin:12px 0}
+.merk .t{display:block;color:var(--accent);font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+.cas{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;overflow-x:auto;margin:.5rem 0}
+.cas .in{color:var(--ink)} .cas .in:before{content:'1  ';color:var(--muted)}
+.cas .out{color:var(--accent);margin-top:4px;white-space:normal}
+.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:10px}
+.pathbtn{text-align:left;border:2px solid var(--accent);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 14px;min-height:44px;display:flex;flex-direction:column;gap:4px}
+.pathbtn b{color:var(--accent);font-size:1.05rem}
+.pathbtn span{color:var(--muted);font-size:.92rem}
+.pathbtn:hover{background:var(--soft)}
+.fork .chosen-box{display:none}
+.fork[data-stage="chosen"] .ask{display:none}
+.fork[data-stage="chosen"] .chosen-box{display:block}
+.final ul{padding-left:1.2rem}
+@media (prefers-reduced-motion: reduce){.bar>i{transition:none}}
+@media (max-width:520px){body{font-size:16.5px}.card{padding:14px 13px}}
+u{text-decoration:none}
+.vec{position:relative;display:inline-block}
+.vec::before{content:"→";position:absolute;left:50%;transform:translateX(-50%);top:-.72em;font-size:.72em;font-style:normal;line-height:1}
+svg.vc{width:100%;max-width:400px;display:block;margin:8px auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.vc .gr{stroke:var(--line);stroke-width:1}
+.vc .org{fill:var(--ink)}
+.vc .c1 line{stroke:var(--ck)} .vc .c1 polygon{fill:var(--ck)} .vc .c1 text{fill:var(--ck)}
+.vc .c2 line{stroke:var(--ckv)} .vc .c2 polygon{fill:var(--ckv)} .vc .c2 text{fill:var(--ckv)}
+.vc .c3 line{stroke:var(--ckp)} .vc .c3 polygon{fill:var(--ckp)} .vc .c3 text{fill:var(--ckp)}
+.vc .c4 line{stroke:var(--ink)} .vc .c4 polygon{fill:var(--ink)} .vc .c4 text{fill:var(--ink)}
+.vc g line{stroke-width:3;stroke-linecap:round}
+.vc g text{font-size:15px;font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.vc .ds line{stroke-dasharray:6 5;opacity:.55;stroke-width:2.5}
+.vc .ds polygon{opacity:.55}
+.vc .ds text{display:none}
+.vc .hd{fill:var(--card);stroke:var(--ink);stroke-width:2.5;cursor:grab;touch-action:none}
+.vc .hit{fill:transparent;touch-action:none;cursor:grab}
+.vc .tl{fill:var(--muted);font-size:12px}
+.vc .tor{fill:none;stroke:var(--ink);stroke-width:4}
+.vc .torg{fill:none;stroke:var(--ckv);stroke-width:2.5;stroke-dasharray:6 5}
+.vc .riv{fill:var(--ck);opacity:.12}
+.vc .bank{stroke:var(--ink);stroke-width:2}
+.vc .trk{stroke:var(--ckp);stroke-width:3.5;fill:none}
+.vc .dot{fill:var(--ck)} .vc .dot2{fill:var(--ckv)} .vc .star{fill:var(--ckp)}
+.card header .tag{white-space:nowrap}
+.task p,.result p,.explain p,.task li,.explain li{line-height:1.8}
+.eq .ln{line-height:2.1;display:block}
+.vec::before{top:-.62em;font-size:.62em}
+
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <span class="prog-txt" id="progTxt">Aufgabe 1 von 9</span>
+  <div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="9" aria-valuenow="0" id="bar"><i id="barI"></i></div>
+  <button class="reset" id="reset" type="button">Von vorn</button>
+</div></div>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Bewegungen in zwei Dimensionen</h1>
+    <p class="lead">Dieser Begleiter gehört zu deinem Übungsblatt und zur Zusammenfassung „Vektoren in der Physik“. Du bearbeitest jede Aufgabe selbst auf Papier. Dann klickst du auf „Ich bin fertig“ und vergleichst. Stimmt es bei dir, geht es weiter. Wenn nicht, bekommst du die Aufgabe ausführlich erklärt. An mehreren Stellen kannst du Pfeile selbst mit dem Finger oder der Maus verschieben.</p>
+  </section>
+
+  <section class="card sit" id="sit">
+    <header><h2>So ist es aufgebaut</h2></header>
+    <ul>
+      <li><b>Teil A (Aufgaben 1 bis 3):</b> Was ist ein Vektor? Betrag, Richtung, Zahl mal Vektor</li>
+      <li><b>Teil B (Aufgaben 4 bis 6):</b> Vektoren addieren: Eishockey, Murmelspiel, Flanke und Tor</li>
+      <li><b>Teil C (Aufgabe 7):</b> Parallele Kugeln</li>
+      <li><b>Teil D (Aufgaben 8 und 9):</b> Das rettende Ufer und „Für die Profis“ (Rhein)</li>
+    </ul>
+    <p style="color:var(--muted);font-size:.95rem">Du brauchst Stift, Papier (am besten Kästchenpapier), Geodreieck und Taschenrechner.</p>
+  </section>
+
+  <div id="steps"></div>
+
+  <section class="card final" id="final" hidden>
+    <header><h2>Geschafft. Das nimmst du mit</h2></header>
+    <ul id="finalList"></ul>
+    <div class="row"><button class="btn sec" type="button" id="reset2">Noch einmal von vorn</button></div>
+  </section>
+</main>
+
+<script>
+(function(){
+'use strict';
+/* ---------- Mathe-Textsatz ---------- */
+function M(s){
+  s=s.replace(/\{lt\}/g,'').replace(/\{gt\}/g,'').replace(/\{e\}/g,'').replace(/lim/g,'').replace(/cos/g,'').replace(/sin/g,'');
+  s=s.replace(/\{dd:([A-Za-z])\}/g,'<i><u>$1\u0308</u></i>').replace(/\{d:([A-Za-z])\}/g,'<i><u>$1\u0307</u></i>');
+  s=s.replace(/\{v:([^}]*)\}/g,'<i class="vec">$1</i>');
+  s=s.replace(/\{u:([^}]*)\}/g,'<u>$1</u>').replace(/(\d) (cm|kg|N\/m|s|m)(?![A-Za-z(])/g,'$1 <u>$2</u>');
+  s=s.replace(/\^\(([^)]*)\)/g,'<sup>$1</sup>').replace(/\^(\d+)/g,'<sup>$1</sup>').replace(/_\{([^}]*)\}/g,'<sub>$1</sub>').replace(/_([A-Za-z0-9]+)/g,'<sub>$1</sub>');
+  var parts=s.split(/(<[^>]+>)/),sub=0,out='';
+  parts.forEach(function(p){
+    if(p.charAt(0)==='<'&&p.slice(-1)==='>'&&p.length>2){
+      if(/^<(sub|u)>/.test(p))sub++; else if(/^<\/(sub|u)>/.test(p))sub--;
+      out+=p;return;
+    }
+    var t=p.replace(/-/g,'−').replace(/\*/g,'·').replace(/'''/g,'‴').replace(/''/g,'″').replace(/'/g,'′');
+    if(sub===0)t=t.replace(/[A-Za-zφω]/g,function(c){return '<i>'+c+'</i>';});
+    out+=t;
+  });
+  return out.replace(//g,'&lt;').replace(//g,'&gt;').replace(//g,'e').replace(//g,'lim').replace(//g,'cos').replace(//g,'sin');
+}
+var m=function(s){return '<span class="m">'+M(s)+'</span>';};
+var mn=function(s){return '<span class="m" style="white-space:nowrap">'+M(s)+'</span>';};
+var eqH=function(){var a=[].slice.call(arguments);return '<div class="eq">'+a.map(function(l){return '<span class="ln">'+l+'</span>';}).join('')+'</div>';};
+var eq=function(){return eqH.apply(null,[].slice.call(arguments).map(M));};
+var fr=function(a,b){return '<span class="frac"><span>'+a+'</span><span>'+b+'</span></span>';};
+var nf=function(v,d){d=(d===undefined)?2:d;return v.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});};
+var reduced=function(){return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);};
+var $=function(id){return document.getElementById(id);};
+function T(head,rows){
+  return '<div class="tablewrap"><table class="t"><thead><tr>'+head.map(function(h){return '<th>'+h+'</th>';}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+}
+function merk(t,h){return '<div class="merk"><span class="t">'+t+'</span>'+h+'</div>';}
+function casBox(a,b){return '<div class="cas"><div class="in">'+a+'</div><div class="out">'+b+'</div></div>';}
+function quiz(q,opts,right,why){
+  return '<div class="q"><p>'+q+'</p>'+opts.map(function(o,i){return '<button class="opt" type="button" data-r="'+(i===right?1:0)+'">'+o+'</button>';}).join('')+'<div class="why">'+why+'</div></div>';
+}
+/* Zahlen schön: große/kleine Werte mit Zehnerpotenz */
+function sci(v){
+  if(v===0)return '0';
+  var a=Math.abs(v),sg=v<0?'−':'';
+  if(a<1e-3||a>=1e6){var e=Math.floor(Math.log10(a)),mt=a/Math.pow(10,e);return sg+nf(mt,2)+'·10<sup>'+(e<0?'−'+(-e):e)+'</sup>';}
+  return sg+nf(a,a>=100?0:(a>=1?2:4));
+}
+
+
+var R=Math.PI/180;
+var v2=function(x){return Math.abs(x)<1e-9?'0':nf(x,2).replace('-','\u2212');};
+var vn=function(x,d){return (Math.abs(x)<1e-9?0:x).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}).replace('-','\u2212');};
+var cosd=function(p){return Math.cos(p*R);},sind=function(p){return Math.sin(p*R);};
+/* ---------- Grafik-Helfer (SVG) ---------- */
+var pid=0;
+function plot(o){
+  var id='cp'+(++pid),W=o.w||520,H=o.h||280,g={l:58,r:26,t:12,b:42};
+  var pw=W-g.l-g.r,ph=H-g.t-g.b;
+  var X=function(x){return g.l+(x-o.x0)/(o.x1-o.x0)*pw;};
+  var Y=function(y){return g.t+ph-(y-o.y0)/(o.y1-o.y0)*ph;};
+  var zx=!!(o.zero&&o.y0<0&&o.y1>0),zy=!!(o.zero&&o.x0<0&&o.x1>0);
+  var axY=zx?Y(0):g.t+ph,axX=zy?X(0):g.l;
+  var s='<svg class="plot" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+(o.alt||'Grafik')+'">';
+  s+='<defs><clipPath id="'+id+'"><rect x="'+g.l+'" y="'+g.t+'" width="'+pw+'" height="'+ph+'"/></clipPath></defs>';
+  if(o.under)s+=o.under(X,Y,g,pw,ph);
+  var v;
+  for(v=Math.ceil(o.x0/o.xs)*o.xs;v<=o.x1+1e-9;v+=o.xs){
+    s+='<line class="gl" x1="'+X(v)+'" x2="'+X(v)+'" y1="'+g.t+'" y2="'+(g.t+ph)+'"/><text class="tl" x="'+X(v)+'" y="'+(axY+17)+'" text-anchor="middle">'+(o.xt?o.xt(v):nf(v,o.xd||0).replace('-','\u2212'))+'</text>';
+  }
+  for(v=Math.ceil(o.y0/o.ys)*o.ys;v<=o.y1+1e-9;v+=o.ys){
+    s+='<line class="gl" x1="'+g.l+'" x2="'+(g.l+pw)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"/><text class="tl" x="'+(axX-7)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+nf(v,o.yd||0).replace('-','\u2212')+'</text>';
+  }
+  s+='<line class="ax" x1="'+axX+'" x2="'+axX+'" y1="'+g.t+'" y2="'+(g.t+ph)+'"/><line class="ax" x1="'+g.l+'" x2="'+(g.l+pw)+'" y1="'+axY+'" y2="'+axY+'"/>';
+  if(o.zero){
+    s+='<text class="an" x="'+(g.l+pw-2)+'" y="'+(axY-8)+'" text-anchor="end">'+(o.xl||'x in ME')+'</text>';
+    s+='<text class="an" x="'+(axX+8)+'" y="'+(g.t+14)+'" text-anchor="start">'+(o.yl||'y')+'</text>';
+  }else{
+    s+='<text class="al" x="'+(g.l+pw/2)+'" y="'+(H-5)+'" text-anchor="middle">'+(o.xl||'Menge x in ME')+'</text>';
+    s+='<text class="al" transform="translate(13 '+(g.t+ph/2)+') rotate(-90)" text-anchor="middle">'+(o.yl||'GE bzw. GE/ME')+'</text>';
+  }
+  s+='<g clip-path="url(#'+id+')">';
+  (o.curves||[]).forEach(function(c){
+    var a=(c.x0===undefined?o.x0:c.x0),b=(c.x1===undefined?o.x1:c.x1),N=240,d='',pen=false;
+    for(var i=0;i<=N;i++){
+      var x=a+(b-a)*i/N,y=c.fn(x);
+      if(!isFinite(y)){pen=false;continue;}
+      d+=(pen?'L':'M')+X(x).toFixed(1)+' '+Y(y).toFixed(1);pen=true;
+    }
+    s+='<path class="'+c.cls+'" d="'+d+'"/>';
+  });
+  if(o.inner)s+=o.inner(X,Y,g,pw,ph);
+  s+='</g>';
+  if(o.over)s+=o.over(X,Y,g,pw,ph);
+  return s+'</svg>';
+}
+var pt=function(X,Y,x,y,label,dx,dy,anchor){
+  return '<circle class="pt" cx="'+X(x)+'" cy="'+Y(y)+'" r="5.5"/>'+(label?'<text class="an" x="'+(X(x)+(dx||0))+'" y="'+(Y(y)+(dy||0))+'" text-anchor="'+(anchor||'start')+'">'+label+'</text>':'');
+};
+
+/* ---------- Hilfen für Labore ---------- */
+function labHTML(id,label,min,max,step,val,parts){
+  return '<div class="lab"><label for="'+id+'">'+label+' <b id="'+id+'v"></b></label><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'">'+
+    (parts.indexOf('b')>=0?'<div id="'+id+'b" class="row" style="margin:6px 0"></div>':'')+
+    (parts.indexOf('c')>=0?'<div id="'+id+'c" class="circbox"></div>':'')+(parts.indexOf('p')>=0?'<div id="'+id+'p"></div>':'')+(parts.indexOf('r')>=0?'<div class="readout" id="'+id+'r" aria-live="polite"></div>':'')+'</div>';
+}
+function bind(id,fn){var e=$(id);if(!e)return;e.oninput=function(){fn(parseFloat(e.value));};fn(parseFloat(e.value));}
+var rd=function(a){return a.map(function(p){return '<div><small>'+p[0]+'</small><b>'+p[1]+'</b></div>';}).join('');};
+var legendH=function(){return '<div class="legend">'+[].slice.call(arguments).join('')+'</div>';};
+var pill=function(c,t){return '<span class="pill '+c+'">'+t+'</span>';};
+var PI=Math.PI;
+var RT=function(v){var k=Math.round(v/(PI/2));return ['0','π/2','π','3π/2','2π'][k]||'';};
+var zline=function(X,Y,a,b){return '<line class="zl" x1="'+X(a)+'" x2="'+X(b)+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/>';};
+var tang=function(X,Y,t,y,m,h){return '<line class="tg" x1="'+X(t-h)+'" y1="'+Y(y-m*h)+'" x2="'+X(t+h)+'" y2="'+Y(y+m*h)+'"/>';};
+var dp=function(c,n){return '<i>'+c+(n===2?'̈':'̇')+'</i>';};
+
+/* ---------- Schritte ---------- */
+var steps=[];
+var vh=function(id,extra){return '<svg class="vc" id="'+id+'" role="img" aria-label="'+(extra||'Raster mit Pfeilen')+'"></svg>';};
+var rdh=function(id){return '<div class="readout" id="'+id+'" aria-live="polite"></div>';};
+
+/* 1 */
+steps.push({
+  tag:'Teil A',title:'Aufgabe 1: Skalar oder Vektor?',
+  task:'<p>Eine Größe ist <b>skalar</b>, wenn eine Zahl mit Einheit reicht (zum Beispiel 3 kg). Sie ist <b>vektoriell</b>, wenn man zusätzlich die Richtung angeben muss.</p><p>Ordne zu: Masse, Geschwindigkeit, Temperatur, Kraft, Energie, Beschleunigung, Entfernung (nur der Betrag).</p>',
+  tip:'<b>Tipp:</b> Frage dich: Reicht die Zahl, oder muss ich sagen „wohin“?',
+  result:T(['Skalar (nur Betrag)','Vektor (Betrag und Richtung)'],[['Masse','Geschwindigkeit'],['Temperatur','Kraft'],['Energie','Beschleunigung'],['Entfernung (nur Betrag)','']])+
+    merk('Merke','Vektorielle Größen werden durch einen <b>Pfeil</b> dargestellt: Die <b>Länge</b> des Pfeils zeigt den Betrag, die <b>Spitze</b> zeigt die Richtung. In Formeln bekommen sie einen kleinen Pfeil: '+m('{v:v}')+', '+m('{v:a}')+'. Ohne Pfeil ist nur der Betrag gemeint: '+m('v = |{v:v}|')+'.')+
+    quiz('Ein Auto fährt mit 50 km/h. Ist das schon die vollständige Angabe der Geschwindigkeit als Vektor?',['Ja, die Zahl reicht.','Nein, es fehlt die Richtung. 50 km/h ist nur der Betrag.','Nein, es fehlt die Beschleunigung.'],1,'Richtig. 50 km/h ist die „Schnelligkeit“ (der Betrag). Erst mit der Richtung, zum Beispiel „nach Norden“, ist es der Geschwindigkeitsvektor.'),
+  explain:'<p>In einer Dimension (auf einer Geraden) reicht ein Vorzeichen für die Richtung: '+m('v = -2 {u:m/s}')+' heißt „2 m/s in die als negativ festgelegte Richtung“. In der Ebene gibt es unendlich viele Richtungen. Ein Vorzeichen reicht dann nicht mehr. Deshalb braucht man Pfeile.</p><p>Masse, Temperatur und Energie haben keine Richtung. Eine Temperatur von 20 °C ist „nach nirgendwohin“. Bei Geschwindigkeit, Kraft und Beschleunigung hängt das Ergebnis aber von der Richtung ab.</p>'
+});
+
+/* 2 */
+steps.push({
+  tag:'Teil A',title:'Aufgabe 2: Pfeil lesen: Betrag und Richtung',
+  task:'<p>Ein Geschwindigkeitspfeil geht im Kästchenraster <b>3 Kästchen nach rechts</b> und <b>4 Kästchen nach oben</b>. Ein Kästchen steht für <b>1 m/s</b>.</p><p>Wie groß ist der Betrag der Geschwindigkeit? Gib die Richtung ungefähr an (Winkel zur waagerechten Achse).</p>',
+  tip:'<b>Tipp:</b> Die Pfeillänge ist die Hypotenuse eines rechtwinkligen Dreiecks mit den Katheten 3 und 4.',
+  result:eqH(M('v = √(3^2 + 4^2) {u:m/s} = √25 {u:m/s} = 5 {u:m/s}'),M('tan(α) = 4/3  ⇒  α ≈ 53°'))+'<p>Der Pfeil hat die Länge 5 Kästchen, also den Betrag <b>5 m/s</b>, und zeigt etwa 53° über der Waagerechten nach rechts.</p>'+
+    '<p>Ziehe an der Pfeilspitze und beobachte Betrag und Richtung:</p>'+vh('V2','Pfeil im Raster, Spitze verschiebbar')+rdh('V2r')+
+    merk('Merke','Die Pfeil<b>länge</b> gibt den Betrag, die Pfeil<b>spitze</b> die Richtung an. Zwei Pfeile mit gleicher Länge, aber verschiedener Richtung sind <b>verschiedene</b> Vektoren.'),
+  explain:'<p>Der Pfeil geht 3 nach rechts und 4 nach oben. Zusammen mit den beiden Teilstrecken bildet er ein rechtwinkliges Dreieck. Der Satz des Pythagoras gibt die Länge: '+m('√(9 + 16) = 5')+'. Weil 1 Kästchen 1 m/s sind, ist der Betrag 5 m/s.</p><p>Den Winkel bekommst du mit dem Tangens: '+m('tan(α) = 4/3')+'. Mit dem Taschenrechner (DEG) ist '+m('α ≈ 53°')+'.</p>'
+});
+
+/* 3 */
+steps.push({
+  tag:'Teil A',title:'Aufgabe 3: Zahl mal Vektor',
+  task:'<p>Ein Elfmeter wird mit der Anfangsgeschwindigkeit '+m('{v:v}_A')+' getreten. Im Raster geht '+m('{v:v}_A')+' um 2 nach rechts und 1 nach oben.</p><p>Der nächste Elfmeter wird <b>doppelt so schnell</b> getreten. Wie sieht der neue Pfeil aus? Und wie sehen '+m('-1*{v:v}_A')+' und '+m('0,5*{v:v}_A')+' aus?</p>',
+  tip:'<b>Tipp:</b> Eine Zahl mal einen Vektor multipliziert beide Teilstrecken (rechts und oben) mit der Zahl.',
+  result:T(['Vektor','rechts','oben','Richtung'],[[M('{v:v}_A'),'2','1','Original'],[M('2*{v:v}_A'),'4','2','gleich, doppelt so lang'],[M('0,5*{v:v}_A'),'1','0,5','gleich, halb so lang'],[M('-1*{v:v}_A'),'−2','−1','entgegengesetzt, gleich lang']])+
+    '<p>Verändere die Zahl k und sieh dir '+m('k*{v:v}_A')+' an:</p>'+vh('V3','Pfeil k mal v_A')+'<div class="lab"><label for="V3k">Zahl k: <b id="V3kv"></b></label><input type="range" id="V3k" min="-2" max="3" step="0.5" value="2"></div>'+rdh('V3r')+
+    merk('Merke','<b>k mal '+m('{v:a}')+':</b> Ist k positiv, bleibt die Richtung gleich und der Betrag wird mit k multipliziert. Ist k <b>negativ</b>, dreht sich die Richtung um.'),
+  explain:'<p>Der doppelt so schnell getretene Ball hat einen doppelt so langen Pfeil in <b>dieselbe</b> Richtung: '+m('2*{v:v}_A')+' geht 4 nach rechts und 2 nach oben.</p><p>Multiplikation mit −1 dreht die Richtung um und lässt die Länge gleich. Die Multiplikation mit 0,5 macht den Pfeil halb so lang. Mit k = 0 bleibt nur der Nullvektor (ein Punkt).</p>'
+});
+
+/* 4 */
+steps.push({
+  tag:'Teil B',title:'Aufgabe 4: Eishockey: Endgeschwindigkeit konstruieren',
+  task:'<p>Der Puck hat die Anfangsgeschwindigkeit '+m('{v:v}_A')+'. Der Schläger gibt ihm die Zusatzgeschwindigkeit '+m('Δ{v:v}')+'. Konstruiere die Endgeschwindigkeit '+m('{v:v}_E')+'.</p><p>Wir nehmen im Raster: '+m('{v:v}_A')+' geht 1 nach rechts und 3 nach oben. '+m('Δ{v:v}')+' geht 3 nach rechts und 1 nach unten.</p>',
+  tip:'<b>Tipp:</b> Verschiebe '+M('Δ{v:v}')+' (ohne Länge und Richtung zu ändern) so, dass sein Anfang an der Spitze von '+M('{v:v}_A')+' liegt. Dann zeichnest du den Pfeil vom Anfang von '+M('{v:v}_A')+' zur Spitze von '+M('Δ{v:v}')+'.',
+  result:eqH(M('{v:v}_E = {v:v}_A + Δ{v:v}'),M('(1 ; 3) + (3 ; -1) = (4 ; 2)'))+'<p>Der Puck fliegt nach dem Stoß 4 nach rechts und 2 nach oben pro Zeiteinheit.</p>'+
+    '<p>Probiere es aus. Du kannst die Spitzen von '+m('{v:v}_A')+' und '+m('{v:v}_E')+' ziehen:</p>'+vh('V4','Vektoraddition mit Parallelogramm')+rdh('V4r')+
+    merk('Merke','<b>Vektoraddition:</b> Setze den zweiten Pfeil an die Spitze des ersten. Der Summenpfeil führt vom Anfang des ersten zur Spitze des zweiten. Dabei darfst du Pfeile verschieben, aber nie drehen oder strecken.'),
+  explain:'<p>Beim Verschieben von '+m('Δ{v:v}')+' behält der Pfeil Länge und Richtung. Du setzt ihn an die Spitze von '+m('{v:v}_A')+'. Das Ergebnis '+m('{v:v}_E')+' ist der Pfeil vom gemeinsamen Anfang zur neuen Spitze. Mit Zahlen rechnest du komponentenweise: erste Zahl plus erste Zahl, zweite plus zweite.</p><p>Der gestrichelte Pfeil im Raster zeigt, dass man auch '+m('Δ{v:v}')+' zuerst zeichnen und '+m('{v:v}_A')+' anhängen kann: Es kommt dasselbe heraus (Parallelogramm).</p>'
+});
+
+/* 5 */
+steps.push({
+  tag:'Teil B',title:'Aufgabe 5: Murmelspiel: Zusatzgeschwindigkeit bestimmen',
+  task:'<p>Eine Murmel wird mit '+m('{v:v}_A')+' angestoßen und hat nach einem Stoß die Geschwindigkeit '+m('{v:v}_E')+'. Bestimme die Zusatzgeschwindigkeit '+m('Δ{v:v}')+'.</p><p>Im Raster: '+m('{v:v}_A')+' geht 1 nach rechts und 3 nach unten. '+m('{v:v}_E')+' geht 4 nach rechts und 1 nach unten.</p>',
+  tip:'<b>Tipp:</b> Zeichne beide Pfeile vom gleichen Anfang. '+M('Δ{v:v}')+' ist der Pfeil, der von der Spitze von '+M('{v:v}_A')+' zur Spitze von '+M('{v:v}_E')+' führt.',
+  result:eqH(M('Δ{v:v} = {v:v}_E - {v:v}_A'),M('(4 ; -1) - (1 ; -3) = (3 ; 2)'))+'<p>Die Murmel hat den Stoß 3 nach rechts und 2 nach oben bekommen.</p>'+
+    vh('V5','Zusatzgeschwindigkeit aus Anfangs- und Endgeschwindigkeit')+rdh('V5r')+
+    quiz('Welcher Pfeil ist Δv?',['Von der Spitze von v_E zur Spitze von v_A','Von der Spitze von v_A zur Spitze von v_E','Von der Spitze von v_A zum gemeinsamen Anfang'],1,'Richtig. Aus '+m('{v:v}_E = {v:v}_A + Δ{v:v}')+' folgt: Der Pfeil '+m('Δ{v:v}')+' schließt die Lücke von '+m('{v:v}_A')+' zu '+m('{v:v}_E')+'.')+
+    merk('Merke','<b>Zusatzgeschwindigkeit:</b> '+m('Δ{v:v} = {v:v}_E - {v:v}_A')+'. Der Pfeil zeigt von der Spitze von '+m('{v:v}_A')+' zur Spitze von '+m('{v:v}_E')+'. Er zeigt in dieselbe Richtung wie der Stoß.'),
+  explain:'<p>Du kennst '+m('{v:v}_E = {v:v}_A + Δ{v:v}')+'. Stellst du nach '+m('Δ{v:v}')+' um, bekommst du '+m('Δ{v:v} = {v:v}_E - {v:v}_A')+'. Komponentenweise: '+m('4 - 1 = 3')+' nach rechts und '+m('-1 - (-3) = 2')+' nach oben.</p><p>Typischer Fehler: die Differenz andersherum bilden. Dann zeigt der Pfeil in die falsche Richtung.</p>'
+});
+
+/* 6 */
+steps.push({
+  tag:'Teil B',title:'Aufgabe 6: Flanke, Tor: In welche Richtung stoßen?',
+  task:'<p>Eine Flanke kommt waagerecht von links nach rechts geflogen: '+m('{v:v}_A')+' geht 3 nach rechts. Das Tor liegt <b>oben</b>, genau über dem Ball. Du darfst dem Ball <b>einen</b> Stoß geben (Direktabnahme). In welche Richtung muss er gehen, damit der Ball ins Tor fliegt?</p><p>Überlege: Welche Richtung muss '+m('{v:v}_E')+' haben? Was folgt daraus für '+m('Δ{v:v}')+'?</p>',
+  tip:'<b>Tipp:</b> Gesucht ist der Pfeil '+M('Δ{v:v}')+'. Du kennst '+M('{v:v}_A')+' und weißt, dass '+M('{v:v}_E')+' direkt nach oben zeigen soll. Dann '+M('Δ{v:v} = {v:v}_E - {v:v}_A')+'.',
+  result:eqH(M('{v:v}_E = (0 ; 3)  (zum Tor)'),M('Δ{v:v} = {v:v}_E - {v:v}_A = (0 ; 3) - (3 ; 0) = (-3 ; 3)'))+'<p>Der Stoß muss schräg nach <b>oben links</b> gehen, also zum Teil gegen die Flugrichtung. Ein Stoß direkt auf das Tor zu (nach oben) lässt den Ball am Tor <b>vorbeifliegen</b>.</p>'+
+    '<p>Ziehe die Spitze von '+m('{v:v}_E')+' und sieh, wohin der Ball fliegt:</p>'+vh('V6','Flanke: Ball und Tor')+rdh('V6r')+
+    merk('Merke','Der Ball behält seine Anfangsgeschwindigkeit. Der Stoß fügt etwas dazu. Um die Richtung zu ändern, muss der Stoß die alte Bewegung <b>ausgleichen</b>: '+m('Δ{v:v} = {v:v}_E - {v:v}_A')+'.'),
+  explain:'<p>Der Ball fliegt zum Tor, wenn '+m('{v:v}_E')+' nach oben zeigt. Aber er fliegt schon nach rechts. Der Stoß muss die Rechtsbewegung aufheben (3 nach links) und die Aufwärtsbewegung bringen (3 nach oben).</p><p>Das geht nur mit einem Stoß schräg nach oben links. Der Ball fliegt dann <b>nicht</b> in Stoßrichtung, sondern in Richtung von '+m('{v:v}_E')+'. Das ist der Kernpunkt dieser Aufgabe.</p>'
+});
+
+/* 7 */
+steps.push({
+  tag:'Teil C',title:'Aufgabe 7: Parallele Kugeln',
+  task:'<p>Zwei gleiche Kugeln rollen mit gleicher Anfangsgeschwindigkeit '+m('{v:v}_A')+' parallel nach rechts. Die untere Kugel wird <b>senkrecht</b> zur Bewegungsrichtung (nach oben) angestoßen.</p><ol type="a"><li>Was beobachtest du?</li><li>Warum treffen sich die Kugeln in jedem Fall?</li><li>Zeichne eine Stroboskopaufnahme (die Orte in gleichen Zeitabständen). Zeichne '+m('{v:v}_A')+' ein und konstruiere '+m('{v:v}_E')+' der unteren Kugel mit '+m('Δ{v:v}')+'.</li></ol>',
+  tip:'<b>Tipp:</b> Wie bewegen sich beide Kugeln in waagerechter Richtung? Und was ändert der senkrechte Stoß?',
+  result:'<p><b>a)</b> Die obere Kugel rollt geradeaus. Die untere rollt schräg nach oben und trifft die obere. Dabei liegen beide zu jedem Zeitpunkt <b>genau übereinander</b>.</p><p><b>b)</b> Der Stoß wirkt nur senkrecht, also nach oben. In waagerechter Richtung hat die untere Kugel weiter '+m('{v:v}_A')+', genau wie die obere. Beide legen deshalb gleich viel waagerechte Strecke zurück. Nach oben nähert sich die untere der oberen. Sobald sie deren Höhe erreicht, sind beide am selben Ort, egal wie stark der Stoß war.</p><p><b>c)</b> '+m('{v:v}_E = {v:v}_A + Δ{v:v}')+': '+m('{v:v}_A')+' zeigt nach rechts, '+m('Δ{v:v}')+' nach oben, die Summe schräg nach rechts oben.</p>'+
+    '<p>Ändere die Stärke des Stoßes. Die Punkte zeigen die Orte nach jedem Zeitschritt:</p>'+vh('V7','Stroboskopbild zweier Kugeln')+'<div class="lab"><label for="V7k">Stärke des Stoßes (Δv nach oben): <b id="V7kv"></b></label><input type="range" id="V7k" min="0.5" max="4" step="0.5" value="1"></div>'+rdh('V7r')+
+    merk('Merke','<b>Unabhängigkeit der Bewegungsrichtungen:</b> Ein Stoß senkrecht zur Bewegung ändert die Geschwindigkeit in Bewegungsrichtung nicht. Beide Kugeln bleiben in dieser Richtung gleich schnell.'),
+  explain:'<p>Zerlege die Bewegung gedanklich in „nach rechts“ und „nach oben“. Nach rechts ist bei beiden Kugeln alles gleich: gleiche Geschwindigkeit, also immer gleiche waagerechte Position. Nach oben ruht die obere Kugel, die untere bewegt sich mit der Zusatzgeschwindigkeit. Irgendwann hat sie die Höhe der oberen erreicht, und weil die waagerechte Position gleich ist, treffen sie sich.</p><p>Je stärker der Stoß, desto früher passiert das und desto näher am Start liegt der Treffpunkt.</p>'
+});
+
+/* 8 */
+steps.push({
+  tag:'Teil D',title:'Aufgabe 8: Das rettende Ufer',
+  task:'<p>Du ruderst mit einem Boot quer über einen Fluss. Der Fluss fließt von links nach rechts mit '+m('{v:v}_Fluss')+'. Du ruderst mit '+m('{v:v}_Antrieb')+' senkrecht zur Flussrichtung. Es gilt '+m('v_Fluss > v_Antrieb')+'.</p><p>Skizziere den Weg des Boots aus Sicht eines Beobachters am Ufer. Zeichne '+m('{v:v}_Antrieb')+', '+m('{v:v}_Fluss')+' und '+m('{v:v}_Boot')+' ein.</p>',
+  tip:'<b>Tipp:</b> Das Boot hat zwei Bewegungen gleichzeitig. Addiere die beiden Geschwindigkeitspfeile.',
+  result:eqH(M('{v:v}_Boot = {v:v}_Antrieb + {v:v}_Fluss'))+'<p>Der Pfeil '+m('{v:v}_Boot')+' zeigt schräg nach rechts oben. Weil '+m('v_Fluss > v_Antrieb')+' gilt, geht er weiter nach rechts als nach oben. Beide Geschwindigkeiten sind konstant, also fährt das Boot auf einer <b>geraden Linie</b> und kommt <b>flussabwärts</b> an, nicht gegenüber vom Start.</p>'+
+    '<p>Verändere die Geschwindigkeiten (Breite des Flusses: 60 m):</p>'+vh('V8','Boot im Fluss mit Geschwindigkeitspfeilen')+
+    '<div class="lab"><label for="V8a">Rudern '+m('{v:v}_Antrieb')+': <b id="V8av"></b></label><input type="range" id="V8a" min="1" max="4" step="0.5" value="2"><label for="V8f" style="margin-top:8px">Fluss '+m('{v:v}_Fluss')+': <b id="V8fv"></b></label><input type="range" id="V8f" min="1" max="4" step="0.5" value="3"></div>'+rdh('V8r')+
+    merk('Merke','Die Geschwindigkeit des Boots ist die <b>Summe</b> aus Antrieb und Strömung: '+m('{v:v}_Boot = {v:v}_Antrieb + {v:v}_Fluss')+'. Die Querbewegung (Rudern) und die Längsbewegung (Strömung) laufen unabhängig voneinander ab.'),
+  explain:'<p>Das Boot wird vom Wasser mitgenommen, während du quer ruderst. Aus Sicht des Ufers addieren sich beide Bewegungen. '+m('{v:v}_Antrieb')+' zeigt quer (nach oben), '+m('{v:v}_Fluss')+' nach rechts. Der Summenpfeil '+m('{v:v}_Boot')+' ist die Diagonale des Parallelogramms.</p><p>Zum Überqueren braucht das Boot die Zeit '+m('t = Breite / v_Antrieb')+'. In dieser Zeit treibt es '+m('v_Fluss*t')+' flussabwärts. Rudere schneller, kommst du früher an und treibst weniger ab.</p>'
+});
+
+/* 9 */
+steps.push({
+  tag:'Teil D ★',title:'Aufgabe 9: Für die Profis: Der Rhein',
+  task:'<p>Der Rhein ist beim Kölner Dom etwa <b>380 m</b> breit und fließt mit bis zu <b>12 km/h</b>. Ein Hobbyschwimmer schafft durchschnittlich <b>3 km/h</b> und schwimmt senkrecht zum Ufer.</p><p>Berechne, wie weit er abgetrieben wird. (Aus Sicherheitsgründen: Das Durchschwimmen des Rheins ist lebensgefährlich. Dies ist nur eine Rechenaufgabe.)</p>',
+  tip:'<b>Tipp:</b> Rechne in m/s um (geteilt durch 3,6). Erst die Zeit für die Querung: '+M('t = 380 {u:m} / v_{Schwimmer}')+'. Dann die Abdrift: '+M('s = v_{Fluss}*t')+'.',
+  result:eqH(M('v_{Schwimmer} = 3 {u:km/h} = 0,833 {u:m/s}'),M('v_{Fluss} = 12 {u:km/h} = 3,33 {u:m/s}'),M('t = 380 {u:m} / 0,833 {u:m/s} = 456 {u:s} ≈ 7,6 {u:min}'),M('s = 3,33 {u:m/s} * 456 {u:s} ≈ 1520 {u:m}'))+
+    '<p>Der Schwimmer wird etwa <b>1,5 km</b> abgetrieben. Kürzer geht es mit dem Verhältnis: '+m('s / 380 {u:m} = v_{Fluss} / v_{Schwimmer} = 12/3 = 4')+', also '+m('s = 4*380 {u:m} = 1520 {u:m}')+'.</p>'+
+    '<p>Probiere andere Schwimmgeschwindigkeiten aus:</p>'+vh('V9','Rhein: Schwimmer mit Abdrift')+'<div class="lab"><label for="V9a">Schwimmgeschwindigkeit: <b id="V9av"></b></label><input type="range" id="V9a" min="2" max="5" step="0.5" value="3"></div>'+rdh('V9r')+
+    merk('Merke','<b>Zeit:</b> hängt nur von Breite und Schwimmgeschwindigkeit (quer) ab. <b>Abdrift</b> '+m('= v_Fluss * t')+'. Das Verhältnis '+m('Abdrift / Breite = v_Fluss / v_Antrieb')+' ist die kürzeste Rechnung.'),
+  explain:'<p>Die Umrechnung km/h in m/s geht durch Teilen durch 3,6: '+m('3 / 3,6 = 0,833')+' und '+m('12 / 3,6 = 3,33')+'.</p><p>Quer gesehen schwimmt der Schwimmer 380 m mit 0,833 m/s. Das dauert '+m('380 / 0,833 = 456 {u:s}')+'. In diesen 456 s trägt ihn der Fluss mit 3,33 m/s mit: '+m('3,33*456 ≈ 1520 {u:m}')+'.</p><p>Probe über das Verhältnis: Der Fluss ist 4-mal so schnell wie der Schwimmer, also ist die Abdrift 4-mal die Breite.</p>'
+});
+
+/* ---------- Aufbau der Karten ---------- */
+var host=$('steps'),cards=[],stage=[];
+var TOTAL=steps.length;
+steps.forEach(function(s,i){
+  var el=document.createElement('section');
+  el.className='card';el.id='s'+i;el.setAttribute('data-stage','locked');
+  var tipH=s.tip?'<div class="tip" hidden>'+s.tip+'</div>':'';
+  el.innerHTML=
+    '<header><span class="num">'+(i+1)+'</span><h2>'+s.title+'</h2><span class="tag">'+s.tag+'</span><span class="check" aria-hidden="true">✓ erledigt</span></header>'+
+    '<div class="task"><h3>Deine Aufgabe</h3>'+s.task+'</div>'+tipH+
+    '<div class="acts a-task"><button class="btn pri" type="button" data-a="show">Ich bin fertig: Ergebnis zeigen</button>'+(s.tip?'<button class="btn ter" type="button" data-a="tip">Tipp anzeigen</button>':'')+'</div>'+
+    '<div class="result"><h3>Ergebnis</h3>'+s.result+'</div>'+
+    '<div class="acts a-result"><button class="btn pri" type="button" data-a="ok">Passt bei mir: weiter</button><button class="btn sec" type="button" data-a="help">Passt nicht oder ich habe eine Frage</button></div>'+
+    '<div class="explain"><h3>Ausführlich erklärt</h3>'+s.explain+'</div>'+
+    '<div class="acts a-explain"><button class="btn pri" type="button" data-a="ok">Verstanden: weiter</button><button class="btn sec" type="button" data-a="retry">Ich probiere es nochmal selbst</button></div>'+
+    '<div class="acts a-done"><button class="btn ter" type="button" data-a="review">Aufgabe und Erklärung ansehen</button></div>';
+  host.appendChild(el);cards.push(el);stage.push('locked');
+});
+
+function setStage(i,st){
+  stage[i]=st;cards[i].setAttribute('data-stage',st);
+  if(st!=='done')cards[i].classList.remove('rev');
+}
+function updateProgress(){
+  var n=stage.filter(function(s){return s==='done';}).length;
+  $('progTxt').textContent=(n===TOTAL)?'Alles geschafft':'Aufgabe '+Math.min(n+1,TOTAL)+' von '+TOTAL;
+  $('barI').style.width=(100*n/TOTAL)+'%';
+  $('bar').setAttribute('aria-valuenow',n);
+}
+function scrollToEl(el){
+  try{el.scrollIntoView({behavior:reduced()?'auto':'smooth',block:'start'});}catch(e){el.scrollIntoView();}
+}
+function unlockNext(i){
+  var nx=i+1;
+  if(nx<steps.length){setStage(nx,'task');initStep(nx);scrollToEl(cards[nx]);}
+  else{var f=$('final');f.hidden=false;buildFinal();scrollToEl(f);}
+}
+host.addEventListener('click',function(ev){
+  var o=ev.target.closest('.opt');
+  if(o){
+    var q=o.closest('.q');if(q.classList.contains('shown'))return;
+    var ok=o.getAttribute('data-r')==='1';
+    o.classList.add(ok?'right':'wrong');
+    if(!ok){var r=q.querySelector('.opt[data-r="1"]');if(r)r.classList.add('right');}
+    q.classList.add('shown');return;
+  }
+  var b=ev.target.closest('button[data-a]');if(!b)return;
+  var card=b.closest('.card'),i=cards.indexOf(card),a=b.getAttribute('data-a');
+  if(a==='tip'){var t=card.querySelector('.tip');t.hidden=!t.hidden;b.textContent=t.hidden?'Tipp anzeigen':'Tipp ausblenden';}
+  else if(a==='show'){setStage(i,'result');initResult(i);}
+  else if(a==='help'){setStage(i,'explain');}
+  else if(a==='retry'){setStage(i,'task');var tp=card.querySelector('.tip');if(tp)tp.hidden=true;var tb=card.querySelector('[data-a="tip"]');if(tb)tb.textContent='Tipp anzeigen';}
+  else if(a==='ok'){setStage(i,'done');updateProgress();unlockNext(i);}
+  else if(a==='review'){card.classList.toggle('rev');}
+  updateProgress();
+});
+function reset(){
+  stage=stage.map(function(){return 'locked';});
+  cards.forEach(function(c){c.setAttribute('data-stage','locked');c.classList.remove('rev');var t=c.querySelector('.tip');if(t)t.hidden=true;var tb=c.querySelector('[data-a="tip"]');if(tb)tb.textContent='Tipp anzeigen';c.querySelectorAll('.q').forEach(function(q){q.classList.remove('shown');q.querySelectorAll('.opt').forEach(function(o){o.classList.remove('right','wrong');});});});
+  $('final').hidden=true;
+  setStage(0,'task');initStep(0);updateProgress();
+  window.scrollTo(0,0);
+}
+$('reset').addEventListener('click',reset);
+$('reset2').addEventListener('click',reset);
+
+
+/* ---------- Pfeil-Raster mit verschiebbaren Spitzen ---------- */
+var CELL=36;
+function vlab(n){var p=n.split('_');return p[0]+(p[1]?'<tspan dy="4" font-size="11">'+p[1]+'</tspan>':'');}
+function AR(x1,y1,x2,y2,cls,label,dash){
+  var dx=x2-x1,dy=y2-y1,L=Math.sqrt(dx*dx+dy*dy);
+  if(L<3)return '';
+  var ux=dx/L,uy=dy/L,hl=Math.min(12,L*0.6),hw=6,bx=x2-ux*hl,by=y2-uy*hl;
+  var s='<g class="'+cls+(dash?' ds':'')+'"><line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+bx.toFixed(1)+'" y2="'+by.toFixed(1)+'"/><polygon points="'+x2.toFixed(1)+','+y2.toFixed(1)+' '+(bx-uy*hw).toFixed(1)+','+(by+ux*hw).toFixed(1)+' '+(bx+uy*hw).toFixed(1)+','+(by-ux*hw).toFixed(1)+'"/>';
+  if(label){
+    var mx=(x1+x2)/2,my=(y1+y2)/2,nx_=-uy,ny_=ux;
+    var off=16,sg=(nx_*0+ny_*1>=0)?1:1;
+    s+='<text x="'+(mx+nx_*off).toFixed(1)+'" y="'+(my+ny_*off+5).toFixed(1)+'" text-anchor="middle">'+vlab(label)+'</text>';
+  }
+  return s+'</g>';
+}
+function VC(svg,o){
+  var c=CELL,W=o.nx*c,H=o.ny*c;
+  var X=function(u){return (o.ox+u)*c;},Y=function(w){return (o.ny-o.oy-w)*c;};
+  var obj={st:o.init,render:null},drag=null;
+  function render(){
+    var s='',i;
+    for(i=0;i<=o.nx;i++)s+='<line class="gr" x1="'+i*c+'" y1="0" x2="'+i*c+'" y2="'+H+'"/>';
+    for(i=0;i<=o.ny;i++)s+='<line class="gr" x1="0" y1="'+i*c+'" x2="'+W+'" y2="'+i*c+'"/>';
+    s+=o.draw(obj.st,X,Y);
+    if(o.origin!==false)s+='<circle class="org" cx="'+X(0)+'" cy="'+Y(0)+'" r="4"/>';
+    if(o.handles)o.handles(obj.st).forEach(function(h){
+      s+='<circle class="hd" cx="'+X(h.x)+'" cy="'+Y(h.y)+'" r="9"/><circle class="hit" data-k="'+h.k+'" cx="'+X(h.x)+'" cy="'+Y(h.y)+'" r="22"/>';
+    });
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    svg.innerHTML=s;
+    if(o.after)o.after(obj.st);
+  }
+  obj.render=render;
+  function pos(e){
+    var r=svg.getBoundingClientRect();
+    var u=Math.round((e.clientX-r.left)/r.width*o.nx-o.ox),w=Math.round(o.ny-o.oy-(e.clientY-r.top)/r.height*o.ny);
+    return [Math.max(-o.ox,Math.min(o.nx-o.ox,u)),Math.max(-o.oy,Math.min(o.ny-o.oy,w))];
+  }
+  svg.addEventListener('pointerdown',function(e){
+    var t=e.target.closest('[data-k]');if(!t)return;
+    drag=t.getAttribute('data-k');e.preventDefault();
+  });
+  window.addEventListener('pointermove',function(e){
+    if(drag===null||!document.body.contains(svg))return;
+    var p=pos(e);o.set(obj.st,drag,p[0],p[1]);render();
+  });
+  window.addEventListener('pointerup',function(){drag=null;});
+  window.addEventListener('pointercancel',function(){drag=null;});
+  render();
+  return obj;
+}
+var fmt=function(x){return vn(x,Math.abs(x%1)<1e-9?0:1);};
+var vcs={};
+var tagT=function(s){return '<text class="tl" '+s+'</text>';};
+
+function initV2(){
+  var svg=$('V2');if(svg.getAttribute('data-i'))return;svg.setAttribute('data-i','1');
+  vcs.V2=VC(svg,{nx:9,ny:9,ox:4,oy:4,init:{x:3,y:4},
+    handles:function(s){return [{k:'t',x:s.x,y:s.y}];},
+    set:function(s,k,u,w){s.x=u;s.y=w;},
+    draw:function(s,X,Y){
+      return '<g class="c3 ds"><line x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(s.x)+'" y2="'+Y(0)+'"/></g><g class="c3 ds"><line x1="'+X(s.x)+'" y1="'+Y(0)+'" x2="'+X(s.x)+'" y2="'+Y(s.y)+'"/></g>'+AR(X(0),Y(0),X(s.x),Y(s.y),'c1','v');},
+    after:function(s){
+      var b=Math.sqrt(s.x*s.x+s.y*s.y),a=Math.atan2(s.y,s.x)*180/Math.PI;
+      $('V2r').innerHTML=rd([['rechts ; oben',fmt(s.x)+' ; '+fmt(s.y)],['Betrag |v| in m/s',vn(b,2)],['Richtung zur x-Achse',b===0?'keine':vn(a,0)+'°']]);
+    }});
+}
+function initV3(){
+  var svg=$('V3');
+  vcs.V3=VC(svg,{nx:13,ny:7,ox:6,oy:3,init:{k:2},
+    set:function(){},
+    draw:function(s,X,Y){
+      return AR(X(0),Y(0),X(2*s.k),Y(1*s.k),'c2','k·v_A')+AR(X(0),Y(0),X(2),Y(1),'c1','v_A');},
+    after:function(s){
+      var k=s.k;$('V3kv').textContent=vn(k,1);
+      $('V3r').innerHTML=rd([[M('k*{v:v}_A')+' (rechts ; oben)',vn(2*k,1)+' ; '+vn(k,1)],['Betrag',vn(Math.abs(k)*Math.sqrt(5),2)],['Richtung',k===0?'Nullvektor':(k>0?'gleich':'entgegengesetzt')]]);
+    }});
+  $('V3k').oninput=function(){vcs.V3.st.k=parseFloat($('V3k').value);vcs.V3.render();};
+  vcs.V3.st.k=parseFloat($('V3k').value);vcs.V3.render();
+}
+function initV4(){
+  var svg=$('V4');if(svg.getAttribute('data-i'))return;svg.setAttribute('data-i','1');
+  vcs.V4=VC(svg,{nx:11,ny:9,ox:2,oy:2,init:{ax:1,ay:3,dx:3,dy:-1},
+    handles:function(s){return [{k:'a',x:s.ax,y:s.ay},{k:'e',x:s.ax+s.dx,y:s.ay+s.dy}];},
+    set:function(s,k,u,w){if(k==='a'){s.ax=u;s.ay=w;}else{s.dx=u-s.ax;s.dy=w-s.ay;}},
+    draw:function(s,X,Y){
+      var ex=s.ax+s.dx,ey=s.ay+s.dy;
+      return AR(X(s.dx),Y(s.dy),X(ex),Y(ey),'c1','',true)+AR(X(0),Y(0),X(s.dx),Y(s.dy),'c3','',true)+
+        AR(X(0),Y(0),X(s.ax),Y(s.ay),'c1','v_A')+AR(X(s.ax),Y(s.ay),X(ex),Y(ey),'c3','Δv')+AR(X(0),Y(0),X(ex),Y(ey),'c2','v_E');},
+    after:function(s){
+      $('V4r').innerHTML=rd([[M('{v:v}_A')+' (rechts ; oben)',fmt(s.ax)+' ; '+fmt(s.ay)],[M('Δ{v:v}'),fmt(s.dx)+' ; '+fmt(s.dy)],[M('{v:v}_E = {v:v}_A + Δ{v:v}'),fmt(s.ax+s.dx)+' ; '+fmt(s.ay+s.dy)]]);
+    }});
+}
+function initV5(){
+  var svg=$('V5');if(svg.getAttribute('data-i'))return;svg.setAttribute('data-i','1');
+  vcs.V5=VC(svg,{nx:11,ny:9,ox:2,oy:6,init:{ax:1,ay:-3,ex:4,ey:-1},
+    handles:function(s){return [{k:'a',x:s.ax,y:s.ay},{k:'e',x:s.ex,y:s.ey}];},
+    set:function(s,k,u,w){if(k==='a'){s.ax=u;s.ay=w;}else{s.ex=u;s.ey=w;}},
+    draw:function(s,X,Y){
+      return AR(X(0),Y(0),X(s.ax),Y(s.ay),'c1','v_A')+AR(X(0),Y(0),X(s.ex),Y(s.ey),'c2','v_E')+AR(X(s.ax),Y(s.ay),X(s.ex),Y(s.ey),'c3','Δv');},
+    after:function(s){
+      $('V5r').innerHTML=rd([[M('{v:v}_A'),fmt(s.ax)+' ; '+fmt(s.ay)],[M('{v:v}_E'),fmt(s.ex)+' ; '+fmt(s.ey)],[M('Δ{v:v} = {v:v}_E - {v:v}_A'),fmt(s.ex-s.ax)+' ; '+fmt(s.ey-s.ay)]]);
+    }});
+}
+function initV6(){
+  var svg=$('V6');if(svg.getAttribute('data-i'))return;svg.setAttribute('data-i','1');
+  vcs.V6=VC(svg,{nx:11,ny:9,ox:4,oy:1,init:{dx:0,dy:3},
+    handles:function(s){return [{k:'e',x:3+s.dx,y:s.dy}];},
+    set:function(s,k,u,w){s.dx=u-3;s.dy=w;},
+    draw:function(s,X,Y){
+      var ex=3+s.dx,ey=s.dy,g='';
+      g+='<rect class="riv" x="'+X(-1.5)+'" y="'+Y(7)+'" width="'+(3*CELL)+'" height="'+CELL+'" style="opacity:.2"/><line class="tor" x1="'+X(-1.5)+'" y1="'+Y(6)+'" x2="'+X(1.5)+'" y2="'+Y(6)+'"/><text class="tl" x="'+X(0)+'" y="'+(Y(6)-8)+'" text-anchor="middle" style="font-size:14px;font-weight:700">Tor</text>';
+      if(ey>0){var xh=ex/ey*6,xc=Math.max(-4,Math.min(6,xh));g+='<line class="torg" x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(xh)+'" y2="'+Y(6)+'"/>';}
+      return g+AR(X(0),Y(0),X(3),Y(0),'c1','v_A')+AR(X(3),Y(0),X(ex),Y(ey),'c3','Δv')+AR(X(0),Y(0),X(ex),Y(ey),'c2','v_E');},
+    after:function(s){
+      var ex=3+s.dx,ey=s.dy,hit=ey>0&&Math.abs(ex/ey*6)<=1.5;
+      $('V6r').innerHTML=rd([[M('Δ{v:v}')+' (rechts ; oben)',fmt(s.dx)+' ; '+fmt(s.dy)],[M('{v:v}_E = {v:v}_A + Δ{v:v}'),fmt(ex)+' ; '+fmt(ey)]])+'<div><small>Ergebnis</small>'+(hit?pill('good','Tor!'):pill('bad','vorbei'))+'</div>';
+    }});
+}
+function initV7(){
+  var svg=$('V7');
+  var upd=function(){
+    var dv=parseFloat($('V7k').value),S=34,x0=26,y0=190,yTop=4,tm=yTop/dv;
+    var X=function(x){return x0+x*S;},Y=function(y){return y0-y*S;};
+    var s='',t,i;
+    for(i=0;i<=11;i++)s+='<line class="gr" x1="'+X(i)+'" y1="'+Y(-0.4)+'" x2="'+X(i)+'" y2="'+Y(4.6)+'"/>';
+    for(i=0;i<=4;i++)s+='<line class="gr" x1="'+X(0)+'" y1="'+Y(i)+'" x2="'+X(11)+'" y2="'+Y(i)+'"/>';
+    for(t=0;t<=10;t++){
+      s+='<circle class="dot" cx="'+X(t)+'" cy="'+Y(yTop)+'" r="5"/>';
+      if(t<tm-1e-9)s+='<circle class="dot2" cx="'+X(t)+'" cy="'+Y(dv*t)+'" r="5"/>';
+    }
+    s+='<circle class="star" cx="'+X(tm)+'" cy="'+Y(yTop)+'" r="8" style="stroke:var(--card);stroke-width:2"/><text class="tl" x="'+X(tm)+'" y="'+(Y(yTop)-12)+'" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--ckp)">Treffpunkt</text>';
+    s+=AR(X(0),Y(0),X(1),Y(0),'c1','v_A')+AR(X(0),Y(0),X(0),Y(dv),'c3','Δv')+AR(X(0),Y(0),X(1),Y(dv),'c2','v_E');
+    svg.setAttribute('viewBox','0 0 400 '+(y0+26));
+    svg.innerHTML=s;
+    $('V7kv').textContent=vn(dv,1);
+    $('V7r').innerHTML=rd([['Treffen nach Zeitschritten',vn(tm,1)],['Treffpunkt: Schritte nach rechts',vn(tm,1)],[M('{v:v}_E')+' (rechts ; oben)','1 ; '+vn(dv,1)]]);
+  };
+  $('V7k').oninput=upd;upd();
+}
+function boatSVG(svg,vA,vF){
+  var H=100,top=44,bot=top+H,x0=52,r=vF/vA,dx=H*r,clip=false;
+  if(dx>380){dx=380;clip=true;}
+  var W=Math.max(320,x0+dx+70),F='font-size:15px';
+  var s='<rect class="riv" x="0" y="'+top+'" width="'+W+'" height="'+H+'"/><line class="bank" x1="0" y1="'+top+'" x2="'+W+'" y2="'+top+'"/><line class="bank" x1="0" y1="'+bot+'" x2="'+W+'" y2="'+bot+'"/>';
+  for(var x=70;x<W-50;x+=100){[top+28,top+72].forEach(function(y){s+=AR(x,y,x+30,y,'c4','',true);});}
+  s+='<line class="trk" x1="'+x0+'" y1="'+bot+'" x2="'+(x0+dx)+'" y2="'+top+'"/>';
+  s+='<circle class="org" cx="'+x0+'" cy="'+top+'" r="4"/><text class="tl" style="'+F+'" x="'+x0+'" y="'+(top+20)+'" text-anchor="start" dx="6">gegenüber</text>';
+  s+='<circle class="star" cx="'+(x0+dx)+'" cy="'+top+'" r="7"/><text class="tl" x="'+(x0+dx)+'" y="'+(top-24)+'" text-anchor="middle" style="'+F+';font-weight:700;fill:var(--ckp)">Ankunft</text>';
+  s+='<line class="torg" x1="'+x0+'" y1="'+(top-10)+'" x2="'+(x0+dx)+'" y2="'+(top-10)+'"/>';
+  s+='<text class="tl" x="'+(x0+dx/2)+'" y="'+(top-14)+'" text-anchor="middle" style="'+F+'">Abdrift</text>';
+  s+='<circle class="dot" cx="'+x0+'" cy="'+bot+'" r="6"/><text class="tl" style="'+F+'" x="'+(x0-10)+'" y="'+(bot-10)+'" text-anchor="end">Start</text>';
+  var u=20;
+  s+=AR(x0+u*vF,bot,x0+u*vF,bot-u*vA,'c1','',true)+AR(x0,bot-u*vA,x0+u*vF,bot-u*vA,'c2','',true);
+  s+=AR(x0,bot,x0,bot-u*vA,'c1','v_Antrieb')+AR(x0,bot,x0+u*vF,bot,'c2','v_Fluss')+AR(x0,bot,x0+u*vF,bot-u*vA,'c3','v_Boot');
+  svg.setAttribute('viewBox','0 0 '+W+' '+(bot+34));
+  svg.innerHTML=s+(clip?'<text class="tl" x="'+(W-6)+'" y="'+(bot+30)+'" text-anchor="end" style="font-size:12px">Zeichnung nicht maßstäblich</text>':'');
+}
+function initV8(){
+  var upd=function(){
+    var a=parseFloat($('V8a').value),f=parseFloat($('V8f').value),b=60,t=b/a,d=f*t;
+    $('V8av').textContent=vn(a,1)+' m/s';$('V8fv').textContent=vn(f,1)+' m/s';
+    boatSVG($('V8'),a,f);
+    $('V8r').innerHTML=rd([['Zeit für die Überfahrt',vn(t,0)+' s'],['Abdrift',vn(d,0)+' m'],[M('|{v:v}_Boot|'),vn(Math.sqrt(a*a+f*f),2)+' m/s']]);
+  };
+  $('V8a').oninput=upd;$('V8f').oninput=upd;upd();
+}
+function initV9(){
+  var upd=function(){
+    var vs=parseFloat($('V9a').value),b=380,vsm=vs/3.6,t=b/vsm,d=(12/3.6)*t;
+    $('V9av').textContent=vn(vs,1)+' km/h';
+    boatSVG($('V9'),vs,12);
+    $('V9r').innerHTML=rd([['Zeit',vn(t/60,1)+' min'],['Abdrift',vn(d,0)+' m'],['Abdrift : Breite',vn(d/b,1)+' : 1']]);
+  };
+  $('V9a').oninput=upd;upd();
+}
+function initStep(i){}
+function initResult(i){
+  if(i===1)initV2();
+  if(i===2)initV3();
+  if(i===3)initV4();
+  if(i===4)initV5();
+  if(i===5)initV6();
+  if(i===6)initV7();
+  if(i===7)initV8();
+  if(i===8)initV9();
+}
+function buildFinal(){
+  $('finalList').innerHTML=[
+    '<b>Skalar und Vektor:</b> Skalare haben nur einen Betrag, Vektoren zusätzlich eine Richtung. Vektoren zeichnet man als Pfeile. Länge = Betrag, Spitze = Richtung.',
+    '<b>Zahl mal Vektor:</b> '+m('k*{v:a}')+' streckt oder staucht den Pfeil. Bei negativem k dreht sich die Richtung um.',
+    '<b>Addition:</b> Pfeil an die Spitze des anderen setzen, Summe vom Anfang zur neuen Spitze: '+m('{v:v}_E = {v:v}_A + Δ{v:v}')+'. Pfeile darf man verschieben, aber nicht drehen oder strecken.',
+    '<b>Zusatzgeschwindigkeit:</b> '+m('Δ{v:v} = {v:v}_E - {v:v}_A')+'. Der Pfeil zeigt von der Spitze von '+m('{v:v}_A')+' zur Spitze von '+m('{v:v}_E')+' und in Stoßrichtung.',
+    '<b>Der Ball fliegt nicht in Stoßrichtung,</b> sondern in Richtung von '+m('{v:v}_E')+'. Um die Richtung zu ändern, muss der Stoß die alte Bewegung ausgleichen.',
+    '<b>Unabhängigkeit:</b> Ein Stoß quer zur Bewegung ändert die Geschwindigkeit in Bewegungsrichtung nicht. Darum treffen sich die parallelen Kugeln immer.',
+    '<b>Boot im Fluss:</b> '+m('{v:v}_Boot = {v:v}_Antrieb + {v:v}_Fluss')+'. Zeit = Breite durch '+m('v_Antrieb')+'. Abdrift = '+m('v_Fluss*t')+'.'
+  ].map(function(t){return '<li>'+t+'</li>';}).join('');
+}
+setStage(0,'task');initStep(0);updateProgress();
+
+})();
+</script>
+</body>
+</html>

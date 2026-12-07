@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vektoren erkunden</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+/* Plan: Karopapier-Heft. Ruhige blaue Tinte auf kühlem Papier, drei feste Kurvenfarben
+   (k blau, k_v rot-orange, K' grün) wie im Unterricht. Eine Spalte, Karten pro Schritt. */
+:root{
+  --bg:#F3F6FB; --card:#FFFFFF; --ink:#15213B; --muted:#56627C; --line:#D5DDEB;
+  --accent:#1F5FD0; --accent-ink:#FFFFFF; --soft:#E7EEFC; --eq:#EEF3FB; --grid:#E3E9F3;
+  --cK:#445680; --ck:#1F5FD0; --ckv:#C8501A; --ckp:#0E8F6B;
+  --good:#0B6B4F; --goodbg:#E0F4EC; --warn:#8A5600; --warnbg:#FFF0D2; --bad:#A8231B; --badbg:#FCE6E3;
+  --body:'Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --math:'STIX Two Text','Cambria Math',Cambria,'Times New Roman',serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1424; --card:#161F35; --ink:#E8EDF8; --muted:#9FABC7; --line:#2A3654;
+    --accent:#7AA7FF; --accent-ink:#0B1226; --soft:#1E2B4A; --eq:#1B2640; --grid:#202C48;
+    --cK:#9DB0DB; --ck:#6FA2FF; --ckv:#FF9460; --ckp:#3FD1A3;
+    --good:#4FD6A8; --goodbg:#12362B; --warn:#F3B65A; --warnbg:#3A2C10; --bad:#FF8A80; --badbg:#3F1A18;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1424; --card:#161F35; --ink:#E8EDF8; --muted:#9FABC7; --line:#2A3654;
+  --accent:#7AA7FF; --accent-ink:#0B1226; --soft:#1E2B4A; --eq:#1B2640; --grid:#202C48;
+  --cK:#9DB0DB; --ck:#6FA2FF; --ckv:#FF9460; --ckp:#3FD1A3;
+  --good:#4FD6A8; --goodbg:#12362B; --warn:#F3B65A; --warnbg:#3A2C10; --bad:#FF8A80; --badbg:#3F1A18;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.55;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;background-attachment:scroll}
+h1,h2,h3{text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:clamp(1.55rem,4.5vw,2.1rem);letter-spacing:-.01em}
+h2{font-size:1.2rem}
+h3{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 .4rem}
+p{margin:.5rem 0}
+.wrap{max-width:780px;margin:0 auto;padding:0 16px 80px}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+/* Kopf und Fortschritt */
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--line)}
+.top-in{max-width:780px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:12px}
+.prog-txt{font-size:.85rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .4s}
+.reset{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;padding:4px 10px;font-size:.8rem}
+.intro{padding:28px 0 8px}
+.intro p.lead{font-size:1.08rem;color:var(--muted);max-width:60ch}
+
+/* Karten */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;margin:16px 0;
+  box-shadow:0 1px 0 rgba(0,0,0,.03);scroll-margin-top:64px}
+.card header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;
+  display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.card[data-stage="done"] .num{background:var(--good);color:#fff}
+.tag{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--warnbg);color:var(--warn);
+  border-radius:99px;padding:2px 9px}
+.check{margin-left:auto;color:var(--good);font-weight:700;display:none}
+.card[data-stage="done"] .check{display:block}
+.card[data-stage="locked"]{display:none}
+.card:not([data-stage="done"]){border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.sit{border-left:6px solid var(--accent)}
+
+.result,.explain,.a-result,.a-explain,.a-done,.tip{display:none}
+.card[data-stage="task"] .a-task{display:flex}
+.card[data-stage="result"] .result{display:block}
+.card[data-stage="result"] .a-result{display:flex}
+.card[data-stage="explain"] .result,.card[data-stage="explain"] .explain{display:block}
+.card[data-stage="explain"] .a-explain{display:flex}
+.card[data-stage="done"] .task{display:none}
+.card[data-stage="done"] .result{display:block}
+.card[data-stage="done"] .a-done{display:flex}
+.card[data-stage="done"].rev .task,.card[data-stage="done"].rev .explain{display:block}
+.card[data-stage="task"] .tip:not([hidden]){display:block}
+.card .a-task,.card .a-result,.card .a-explain,.card .a-done{flex-wrap:wrap;gap:10px;margin-top:14px}
+.result{background:var(--goodbg);border-radius:10px;padding:12px 14px;margin-top:14px}
+.result h3{color:var(--good)}
+.explain{background:var(--soft);border-radius:10px;padding:12px 14px;margin-top:14px}
+.explain h3{color:var(--accent)}
+.tip{background:var(--warnbg);color:var(--ink);border-radius:10px;padding:10px 14px;margin-top:12px}
+.tip b{color:var(--warn)}
+.task ol,.task ul,.explain ol,.explain ul,.result ul{margin:.4rem 0;padding-left:1.3rem}
+.task li,.explain li{margin:.2rem 0}
+
+.btn{border-radius:10px;padding:10px 16px;border:2px solid transparent;font-weight:700;min-height:44px}
+.pri{background:var(--accent);color:var(--accent-ink)}
+.sec{background:transparent;border-color:var(--accent);color:var(--accent)}
+.ter{background:transparent;color:var(--muted);border-color:var(--line)}
+.btn:hover{filter:brightness(1.07)}
+
+/* Mathe */
+.m,.eq{font-family:var(--math);font-size:1.1em}
+.eq{display:block;background:var(--eq);border-radius:8px;padding:8px 12px;margin:.5rem 0;overflow-x:auto;font-size:1.2rem;line-height:1.9}
+.eq .ln{display:block}
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.15;margin:0 .15em;font-size:.95em}
+.frac>span:first-child{border-bottom:1.5px solid currentColor;padding:0 .25em .06em}
+.frac>span:last-child{padding:.06em .25em 0}
+sub,sup{line-height:0}
+pre.div{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;background:var(--eq);border-radius:8px;padding:10px 12px;overflow-x:auto;margin:.5rem 0;line-height:1.5}
+
+/* Grafiken */
+svg.plot{width:100%;max-width:620px;height:auto;display:block;margin:.4rem auto}
+.plot .gl{stroke:var(--grid);stroke-width:1}
+.plot .ax{stroke:var(--ink);stroke-width:1.5}
+.plot .tl{fill:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums}
+.plot .al{fill:var(--muted);font-size:14px}
+.plot path{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.plot .cK{stroke:var(--cK)} .plot .ck{stroke:var(--ck)} .plot .ckv{stroke:var(--ckv);stroke-dasharray:8 5}
+.plot .ckp{stroke:var(--ckp);stroke-dasharray:12 4 2 4}
+.plot .pt{fill:var(--ink);stroke:var(--card);stroke-width:2}
+.plot .an{fill:var(--ink);font-size:15px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.plot .sec-l{stroke:var(--ckv);stroke-width:3;stroke-linecap:round}
+.plot .proj{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 4;opacity:.7}
+.plot .pl{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:3 4}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.88rem;color:var(--muted);margin:.3rem 0}
+.legend>span{display:inline-flex;align-items:center;gap:6px}.legend em{font-style:normal}
+.legend i{display:inline-block;width:26px;height:0;border-top:3px solid}
+.legend .lK{border-color:var(--cK)} .legend .lk{border-color:var(--ck)}
+.legend .lkv{border-color:var(--ckv);border-top-style:dashed} .legend .lkp{border-color:var(--ckp);border-top-style:dashed}
+
+/* Labore */
+.lab{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:12px 0;background:color-mix(in srgb,var(--card) 70%,var(--eq))}
+.lab label{font-weight:700}
+input[type=range]{width:100%;accent-color:var(--accent);height:34px}
+input[type=number]{font:inherit;width:6.5em;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.readout>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.readout small{display:block;color:var(--muted);font-size:.78rem}
+.readout b{font-family:var(--math);font-size:1.2rem;font-variant-numeric:tabular-nums}
+.fb{font-weight:700;margin-left:6px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{min-width:56px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-family:var(--math);font-size:1.1rem;font-weight:600}
+.chip.zero{border-color:var(--good);background:var(--goodbg);color:var(--good)}
+.chip.tried{border-color:var(--bad);background:var(--badbg);color:var(--bad)}
+.probe{font-family:var(--math);font-size:1.1rem;min-height:3.2em;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pill{display:inline-block;border-radius:99px;padding:3px 12px;font-weight:700;font-size:.92rem}
+.pill.bad{background:var(--badbg);color:var(--bad)} .pill.warn{background:var(--warnbg);color:var(--warn)}
+.pill.good{background:var(--goodbg);color:var(--good)}
+.q{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.q p{margin:0 0 6px;font-weight:700}
+.opt{display:block;width:100%;text-align:left;margin:6px 0;padding:9px 12px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.opt.right{border-color:var(--good);background:var(--goodbg)}
+.opt.wrong{border-color:var(--bad);background:var(--badbg)}
+.why{display:none;margin-top:6px;font-size:.95rem;color:var(--muted)}
+.q.shown .why{display:block}
+table.t{border-collapse:collapse;width:100%;font-size:.85rem;font-variant-numeric:tabular-nums}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:right;vertical-align:middle}.pill{white-space:nowrap}.readout .pill{white-space:normal}
+table.t th:first-child,table.t td:first-child{text-align:left}
+.tablewrap{overflow-x:auto}
+.final{border:2px solid var(--good);background:var(--card)}
+button[hidden]{display:none}
+.eq .ln.eqo{display:flex;justify-content:space-between;align-items:center;gap:6px 18px;flex-wrap:wrap}
+.eqo .op{color:var(--muted);font-size:1rem;white-space:nowrap}
+.merk{border:2px solid var(--accent);background:var(--card);border-radius:10px;padding:10px 14px;margin:12px 0}
+.merk .t{display:block;color:var(--accent);font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+.cas{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;overflow-x:auto;margin:.5rem 0}
+.cas .in{color:var(--ink)} .cas .in:before{content:'1  ';color:var(--muted)}
+.cas .out{color:var(--accent);margin-top:4px;white-space:normal}
+.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:10px}
+.pathbtn{text-align:left;border:2px solid var(--accent);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 14px;min-height:44px;display:flex;flex-direction:column;gap:4px}
+.pathbtn b{color:var(--accent);font-size:1.05rem}
+.pathbtn span{color:var(--muted);font-size:.92rem}
+.pathbtn:hover{background:var(--soft)}
+.fork .chosen-box{display:none}
+.fork[data-stage="chosen"] .ask{display:none}
+.fork[data-stage="chosen"] .chosen-box{display:block}
+.final ul{padding-left:1.2rem}
+@media (prefers-reduced-motion: reduce){.bar>i{transition:none}}
+@media (max-width:520px){body{font-size:16.5px}.card{padding:14px 13px}}
+u{text-decoration:none}
+.vec{position:relative;display:inline-block}
+.vec::before{content:"→";position:absolute;left:50%;transform:translateX(-50%);top:-.72em;font-size:.72em;font-style:normal;line-height:1}
+svg.vc{width:100%;max-width:400px;display:block;margin:8px auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.vc .gr{stroke:var(--line);stroke-width:1}
+.vc .org{fill:var(--ink)}
+.vc .c1 line{stroke:var(--ck)} .vc .c1 polygon{fill:var(--ck)} .vc .c1 text{fill:var(--ck)}
+.vc .c2 line{stroke:var(--ckv)} .vc .c2 polygon{fill:var(--ckv)} .vc .c2 text{fill:var(--ckv)}
+.vc .c3 line{stroke:var(--ckp)} .vc .c3 polygon{fill:var(--ckp)} .vc .c3 text{fill:var(--ckp)}
+.vc .c4 line{stroke:var(--ink)} .vc .c4 polygon{fill:var(--ink)} .vc .c4 text{fill:var(--ink)}
+.vc g line{stroke-width:3;stroke-linecap:round}
+.vc g text{font-size:15px;font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.vc .ds line{stroke-dasharray:6 5;opacity:.55;stroke-width:2.5}
+.vc .ds polygon{opacity:.55}
+.vc .ds text{display:none}
+.vc .hd{fill:var(--card);stroke:var(--ink);stroke-width:2.5;cursor:grab;touch-action:none}
+.vc .hit{fill:transparent;touch-action:none;cursor:grab}
+.vc .tl{fill:var(--muted);font-size:12px}
+.vc .tor{fill:none;stroke:var(--ink);stroke-width:4}
+.vc .torg{fill:none;stroke:var(--ckv);stroke-width:2.5;stroke-dasharray:6 5}
+.vc .riv{fill:var(--ck);opacity:.12}
+.vc .bank{stroke:var(--ink);stroke-width:2}
+.vc .trk{stroke:var(--ckp);stroke-width:3.5;fill:none}
+.vc .dot{fill:var(--ck)} .vc .dot2{fill:var(--ckv)} .vc .star{fill:var(--ckp)}
+.card header .tag{white-space:nowrap}
+.task p,.result p,.explain p,.task li,.explain li{line-height:1.8}
+.eq .ln{line-height:2.1;display:block}
+.vec::before{top:-.62em;font-size:.62em}
+.stn{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;margin:16px 0;scroll-margin-top:60px}
+.stn h2{margin:0 0 8px;font-size:1.25rem}.stn h3{margin:18px 0 6px;font-size:1.05rem}
+.stn p{line-height:1.7}
+.snav{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.snav a{padding:7px 14px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:.95rem}
+.snav a.done{border-color:var(--good);background:var(--goodbg);color:var(--good)}
+.snav a.done::after{content:" ✓"}
+.goal{border:2px dashed var(--accent);border-radius:12px;padding:10px 12px;margin:12px 0}
+.goal.done{border-style:solid;border-color:var(--good);background:var(--goodbg)}
+.goal.done b:first-child::after{content:" ✓ geschafft"}
+.found{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.found span{background:var(--goodbg);color:var(--good);border-radius:99px;padding:2px 10px;font-weight:700}
+.merke{border:2px solid var(--accent);border-radius:12px;padding:10px 12px;margin:12px 0}
+.c1t{color:var(--ck);font-weight:700}.c2t{color:var(--ckv);font-weight:700}.c3t{color:var(--ckp);font-weight:700}
+.q.shown .why{display:block}
+
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <span class="prog-txt" id="progTxt">0 von 5 Zielen</span>
+  <div class="bar" role="progressbar" aria-label="Gelöste Ziele" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" id="bar"><i id="barI"></i></div>
+  <button class="reset" id="reset" type="button">Von vorn</button>
+</div></div>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Vektoren erkunden</h1>
+    <p class="lead">Hier probierst du aus, wie sich Pfeile verhalten. Die Spitzen mit dem weißen Punkt kannst du mit Finger oder Maus ziehen. Bei den Fragen tippst du zuerst, was passiert, und siehst dann, ob du recht hattest. Fünf Ziele sind zu lösen. Du kannst die Stationen in beliebiger Reihenfolge machen.</p>
+    <nav class="snav" aria-label="Stationen">
+      <a href="#st1" data-chip="st1">1 Pfeil</a><a href="#st2" data-chip="st2">2 Verschieben</a><a href="#st3" data-chip="st3">3 Addieren</a><a href="#st4" data-chip="st4">4 Spiele</a>
+    </nav>
+  </section>
+
+  <section class="stn" id="st1">
+    <h2>Station 1: Den Pfeil kennenlernen</h2>
+    <p>Ein Kästchen steht für <b>1 m/s</b>. Ziehe die Spitze und beobachte die Zahlen.</p>
+    <svg class="vc" id="S1" role="img" aria-label="Pfeil im Raster, Spitze verschiebbar"></svg>
+    <div class="readout" id="S1r" aria-live="polite"></div>
+    <div data-quiz="q1"></div>
+    <div class="goal"><b>Ziel 1:</b> Finde Pfeile mit dem Betrag <b>5 m/s</b>. Mindestens zwei verschiedene.<div id="S1f" class="found"></div><small>Tipp: Der Betrag ist die Länge des Pfeils (Satz des Pythagoras).</small></div>
+    <div class="merke"><b>Merke:</b> Die <b>Länge</b> des Pfeils ist der Betrag, die <b>Spitze</b> zeigt die Richtung. Die Komponenten sagen, wie weit der Pfeil nach rechts und nach oben geht.</div>
+  </section>
+
+  <section class="stn" id="st2">
+    <h2>Station 2: Verschieben und strecken</h2>
+    <p><b>Verschieben:</b> Ziehe den Anfang der grünen Kopie an eine andere Stelle.</p>
+    <svg class="vc" id="S2a" role="img" aria-label="Pfeil und verschiebbare Kopie"></svg>
+    <div class="readout" id="S2ar" aria-live="polite"></div>
+    <div data-quiz="q2"></div>
+    <p><b>Strecken:</b> Der Pfeil <i>a</i> geht 2 nach rechts und 1 nach oben. Verändere die Zahl k.</p>
+    <svg class="vc" id="S2b" role="img" aria-label="Pfeil a und k mal a"></svg>
+    <div class="lab"><label for="S2k">Zahl k: <b id="S2kv"></b></label><input type="range" id="S2k" min="-3" max="3" step="0.5" value="1"></div>
+    <div class="readout" id="S2br" aria-live="polite"></div>
+    <div data-quiz="q3"></div>
+    <div class="goal"><b>Ziel 2:</b> Stelle k so ein, dass der Pfeil <b>4 nach links und 2 nach unten</b> geht.</div>
+    <div class="merke"><b>Merke:</b> Ein Pfeil darf verschoben werden, ohne dass er sich ändert. Drehen und Strecken ändert ihn. Ein negatives k dreht die Richtung um.</div>
+  </section>
+
+  <section class="stn" id="st3">
+    <h2>Station 3: Addieren und Subtrahieren</h2>
+    <div data-quiz="q4"></div>
+    <p><b>Addieren:</b> Der Pfeil <i>b</i> beginnt an der Spitze von <i>a</i>. Die Summe geht vom Anfang von <i>a</i> zur Spitze von <i>b</i>. Ziehe beide Spitzen.</p>
+    <svg class="vc" id="S3a" role="img" aria-label="Addition zweier Pfeile mit Parallelogramm"></svg>
+    <div class="readout" id="S3ar" aria-live="polite"></div>
+    <p><b>Zusatzgeschwindigkeit finden:</b> Gegeben sind <span class="c1t">v<sub>A</sub></span> (blau) und <span class="c2t">v<sub>E</sub></span> (orange). Ziehe die Spitze des grünen Pfeils <span class="c3t">Δv</span> so, dass er von der Spitze von v<sub>A</sub> genau zur Spitze von v<sub>E</sub> führt.</p>
+    <svg class="vc" id="S3b" role="img" aria-label="Zusatzgeschwindigkeit bestimmen"></svg>
+    <div class="readout" id="S3br" aria-live="polite"></div>
+    <div class="row"><button class="btn sec" type="button" id="S3n">Nächste Aufgabe</button></div>
+    <div class="goal"><b>Ziel 3:</b> Löse drei Aufgaben richtig. <span id="S3c">0 von 3</span></div>
+    <div class="merke"><b>Merke:</b> <i>v</i><sub>E</sub> = <i>v</i><sub>A</sub> + Δ<i>v</i>. Umgestellt: Δ<i>v</i> = <i>v</i><sub>E</sub> − <i>v</i><sub>A</sub>. Der Pfeil Δ<i>v</i> führt von der Spitze von <i>v</i><sub>A</sub> zur Spitze von <i>v</i><sub>E</sub>.</div>
+  </section>
+
+  <section class="stn" id="st4">
+    <h2>Station 4: Zwei Spiele</h2>
+    <h3>Spiel A: Flanke und Tor</h3>
+    <p>Eine Flanke fliegt mit <span class="c1t">v<sub>A</sub></span> nach rechts. Das Tor liegt oben. Du darfst dem Ball <b>einen</b> Stoß geben. Ziehe die Spitze von <span class="c2t">v<sub>E</sub></span>.</p>
+    <div data-quiz="q5"></div>
+    <svg class="vc" id="S4a" role="img" aria-label="Flanke und Tor"></svg>
+    <div class="readout" id="S4ar" aria-live="polite"></div>
+    <div class="goal"><b>Ziel 4:</b> Der Ball soll ins Tor.</div>
+    <h3>Spiel B: Über den Fluss</h3>
+    <p>Der Fluss strömt mit <span class="c2t">v<sub>Fluss</sub></span> nach rechts. Du bestimmst deine Rudergeschwindigkeit <span class="c1t">v<sub>Antrieb</sub></span> (Spitze ziehen). Das Boot fährt mit der Summe <span class="c3t">v<sub>Boot</sub></span>.</p>
+    <div data-quiz="q6"></div>
+    <svg class="vc" id="S4b" role="img" aria-label="Boot im Fluss mit Zielpunkt"></svg>
+    <div class="readout" id="S4br" aria-live="polite"></div>
+    <div class="goal"><b>Ziel 5:</b> Lande genau am Zielpunkt auf der gegenüberliegenden Seite (Stern).</div>
+  </section>
+
+  <section class="stn" id="sum">
+    <h2>Das hast du entdeckt</h2>
+    <ul>
+      <li>Vektoren sind Pfeile: Länge = Betrag, Spitze = Richtung.</li>
+      <li>Verschieben ändert den Vektor nicht, Drehen und Strecken schon. Zahl mal Vektor streckt, bei negativer Zahl dreht sich die Richtung um.</li>
+      <li>Addition: Pfeile aneinanderhängen. Subtraktion: Δv = v<sub>E</sub> − v<sub>A</sub>.</li>
+      <li>Der Ball fliegt nicht in Stoßrichtung, sondern in Richtung von v<sub>E</sub>. Beim Boot musst du gegen die Strömung <b>vorhalten</b>, um gegenüber anzukommen.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function(){
+'use strict';
+/* ---------- Mathe-Textsatz ---------- */
+function M(s){
+  s=s.replace(/\{lt\}/g,'').replace(/\{gt\}/g,'').replace(/\{e\}/g,'').replace(/lim/g,'').replace(/cos/g,'').replace(/sin/g,'');
+  s=s.replace(/\{dd:([A-Za-z])\}/g,'<i><u>$1\u0308</u></i>').replace(/\{d:([A-Za-z])\}/g,'<i><u>$1\u0307</u></i>');
+  s=s.replace(/\{v:([^}]*)\}/g,'<i class="vec">$1</i>');
+  s=s.replace(/\{u:([^}]*)\}/g,'<u>$1</u>').replace(/(\d) (cm|kg|N\/m|s|m)(?![A-Za-z(])/g,'$1 <u>$2</u>');
+  s=s.replace(/\^\(([^)]*)\)/g,'<sup>$1</sup>').replace(/\^(\d+)/g,'<sup>$1</sup>').replace(/_\{([^}]*)\}/g,'<sub>$1</sub>').replace(/_([A-Za-z0-9]+)/g,'<sub>$1</sub>');
+  var parts=s.split(/(<[^>]+>)/),sub=0,out='';
+  parts.forEach(function(p){
+    if(p.charAt(0)==='<'&&p.slice(-1)==='>'&&p.length>2){
+      if(/^<(sub|u)>/.test(p))sub++; else if(/^<\/(sub|u)>/.test(p))sub--;
+      out+=p;return;
+    }
+    var t=p.replace(/-/g,'−').replace(/\*/g,'·').replace(/'''/g,'‴').replace(/''/g,'″').replace(/'/g,'′');
+    if(sub===0)t=t.replace(/[A-Za-zφω]/g,function(c){return '<i>'+c+'</i>';});
+    out+=t;
+  });
+  return out.replace(//g,'&lt;').replace(//g,'&gt;').replace(//g,'e').replace(//g,'lim').replace(//g,'cos').replace(//g,'sin');
+}
+var m=function(s){return '<span class="m">'+M(s)+'</span>';};
+var mn=function(s){return '<span class="m" style="white-space:nowrap">'+M(s)+'</span>';};
+var eqH=function(){var a=[].slice.call(arguments);return '<div class="eq">'+a.map(function(l){return '<span class="ln">'+l+'</span>';}).join('')+'</div>';};
+var eq=function(){return eqH.apply(null,[].slice.call(arguments).map(M));};
+var fr=function(a,b){return '<span class="frac"><span>'+a+'</span><span>'+b+'</span></span>';};
+var nf=function(v,d){d=(d===undefined)?2:d;return v.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});};
+var reduced=function(){return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);};
+var $=function(id){return document.getElementById(id);};
+function T(head,rows){
+  return '<div class="tablewrap"><table class="t"><thead><tr>'+head.map(function(h){return '<th>'+h+'</th>';}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+}
+function merk(t,h){return '<div class="merk"><span class="t">'+t+'</span>'+h+'</div>';}
+function casBox(a,b){return '<div class="cas"><div class="in">'+a+'</div><div class="out">'+b+'</div></div>';}
+function quiz(q,opts,right,why){
+  return '<div class="q"><p>'+q+'</p>'+opts.map(function(o,i){return '<button class="opt" type="button" data-r="'+(i===right?1:0)+'">'+o+'</button>';}).join('')+'<div class="why">'+why+'</div></div>';
+}
+/* Zahlen schön: große/kleine Werte mit Zehnerpotenz */
+function sci(v){
+  if(v===0)return '0';
+  var a=Math.abs(v),sg=v<0?'−':'';
+  if(a<1e-3||a>=1e6){var e=Math.floor(Math.log10(a)),mt=a/Math.pow(10,e);return sg+nf(mt,2)+'·10<sup>'+(e<0?'−'+(-e):e)+'</sup>';}
+  return sg+nf(a,a>=100?0:(a>=1?2:4));
+}
+
+
+var R=Math.PI/180;
+var v2=function(x){return Math.abs(x)<1e-9?'0':nf(x,2).replace('-','\u2212');};
+var vn=function(x,d){return (Math.abs(x)<1e-9?0:x).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}).replace('-','\u2212');};
+var cosd=function(p){return Math.cos(p*R);},sind=function(p){return Math.sin(p*R);};
+/* ---------- Grafik-Helfer (SVG) ---------- */
+
+/* ---------- Hilfen für Labore ---------- */
+function labHTML(id,label,min,max,step,val,parts){
+  return '<div class="lab"><label for="'+id+'">'+label+' <b id="'+id+'v"></b></label><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'">'+
+    (parts.indexOf('b')>=0?'<div id="'+id+'b" class="row" style="margin:6px 0"></div>':'')+
+    (parts.indexOf('c')>=0?'<div id="'+id+'c" class="circbox"></div>':'')+(parts.indexOf('p')>=0?'<div id="'+id+'p"></div>':'')+(parts.indexOf('r')>=0?'<div class="readout" id="'+id+'r" aria-live="polite"></div>':'')+'</div>';
+}
+function bind(id,fn){var e=$(id);if(!e)return;e.oninput=function(){fn(parseFloat(e.value));};fn(parseFloat(e.value));}
+var rd=function(a){return a.map(function(p){return '<div><small>'+p[0]+'</small><b>'+p[1]+'</b></div>';}).join('');};
+var legendH=function(){return '<div class="legend">'+[].slice.call(arguments).join('')+'</div>';};
+var pill=function(c,t){return '<span class="pill '+c+'">'+t+'</span>';};
+var PI=Math.PI;
+var RT=function(v){var k=Math.round(v/(PI/2));return ['0','π/2','π','3π/2','2π'][k]||'';};
+var zline=function(X,Y,a,b){return '<line class="zl" x1="'+X(a)+'" x2="'+X(b)+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/>';};
+var tang=function(X,Y,t,y,m,h){return '<line class="tg" x1="'+X(t-h)+'" y1="'+Y(y-m*h)+'" x2="'+X(t+h)+'" y2="'+Y(y+m*h)+'"/>';};
+var dp=function(c,n){return '<i>'+c+(n===2?'̈':'̇')+'</i>';};
+/* ---------- Pfeil-Raster mit verschiebbaren Spitzen ---------- */
+var CELL=36;
+function vlab(n){var p=n.split('_');return p[0]+(p[1]?'<tspan dy="4" font-size="11">'+p[1]+'</tspan>':'');}
+function AR(x1,y1,x2,y2,cls,label,dash){
+  var dx=x2-x1,dy=y2-y1,L=Math.sqrt(dx*dx+dy*dy);
+  if(L<3)return '';
+  var ux=dx/L,uy=dy/L,hl=Math.min(12,L*0.6),hw=6,bx=x2-ux*hl,by=y2-uy*hl;
+  var s='<g class="'+cls+(dash?' ds':'')+'"><line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+bx.toFixed(1)+'" y2="'+by.toFixed(1)+'"/><polygon points="'+x2.toFixed(1)+','+y2.toFixed(1)+' '+(bx-uy*hw).toFixed(1)+','+(by+ux*hw).toFixed(1)+' '+(bx+uy*hw).toFixed(1)+','+(by-ux*hw).toFixed(1)+'"/>';
+  if(label){
+    var mx=(x1+x2)/2,my=(y1+y2)/2,nx_=-uy,ny_=ux;
+    var off=16,sg=(nx_*0+ny_*1>=0)?1:1;
+    s+='<text x="'+(mx+nx_*off).toFixed(1)+'" y="'+(my+ny_*off+5).toFixed(1)+'" text-anchor="middle">'+vlab(label)+'</text>';
+  }
+  return s+'</g>';
+}
+function VC(svg,o){
+  var c=CELL,W=o.nx*c,H=o.ny*c;
+  var X=function(u){return (o.ox+u)*c;},Y=function(w){return (o.ny-o.oy-w)*c;};
+  var obj={st:o.init,render:null},drag=null;
+  function render(){
+    var s='',i;
+    for(i=0;i<=o.nx;i++)s+='<line class="gr" x1="'+i*c+'" y1="0" x2="'+i*c+'" y2="'+H+'"/>';
+    for(i=0;i<=o.ny;i++)s+='<line class="gr" x1="0" y1="'+i*c+'" x2="'+W+'" y2="'+i*c+'"/>';
+    s+=o.draw(obj.st,X,Y);
+    if(o.origin!==false)s+='<circle class="org" cx="'+X(0)+'" cy="'+Y(0)+'" r="4"/>';
+    if(o.handles)o.handles(obj.st).forEach(function(h){
+      s+='<circle class="hd" cx="'+X(h.x)+'" cy="'+Y(h.y)+'" r="9"/><circle class="hit" data-k="'+h.k+'" cx="'+X(h.x)+'" cy="'+Y(h.y)+'" r="22"/>';
+    });
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    svg.innerHTML=s;
+    if(o.after)o.after(obj.st);
+  }
+  obj.render=render;
+  function pos(e){
+    var r=svg.getBoundingClientRect();
+    var u=Math.round((e.clientX-r.left)/r.width*o.nx-o.ox),w=Math.round(o.ny-o.oy-(e.clientY-r.top)/r.height*o.ny);
+    return [Math.max(-o.ox,Math.min(o.nx-o.ox,u)),Math.max(-o.oy,Math.min(o.ny-o.oy,w))];
+  }
+  svg.addEventListener('pointerdown',function(e){
+    var t=e.target.closest('[data-k]');if(!t)return;
+    drag=t.getAttribute('data-k');e.preventDefault();
+  });
+  window.addEventListener('pointermove',function(e){
+    if(drag===null||!document.body.contains(svg))return;
+    var p=pos(e);o.set(obj.st,drag,p[0],p[1]);render();
+  });
+  window.addEventListener('pointerup',function(){drag=null;});
+  window.addEventListener('pointercancel',function(){drag=null;});
+  render();
+  return obj;
+}
+var fmt=function(x){return vn(x,Math.abs(x%1)<1e-9?0:1);};
+var vcs={};
+var tagT=function(s){return '<text class="tl" '+s+'</text>';};
+
+
+var goals={g1:false,g2:false,g3:false,g4:false,g5:false};
+var stGoals={st1:['g1'],st2:['g2'],st3:['g3'],st4:['g4','g5']};
+function setGoal(k){
+  if(goals[k])return;goals[k]=true;
+  var ids={g1:'S1f',g2:'S2k',g3:'S3c',g4:'S4ar',g5:'S4br'};
+  var el=$(ids[k]);var g=el&&el.closest('.goal');if(g)g.classList.add('done');
+  updGoals();
+}
+function updGoals(){
+  var n=0;for(var k in goals)if(goals[k])n++;
+  $('progTxt').textContent=(n===5)?'Alle 5 Ziele geschafft':n+' von 5 Zielen';
+  $('barI').style.width=(100*n/5)+'%';$('bar').setAttribute('aria-valuenow',n);
+  Object.keys(stGoals).forEach(function(s){
+    var ok=stGoals[s].every(function(g){return goals[g];});
+    var c=document.querySelector('[data-chip="'+s+'"]');if(c)c.classList.toggle('done',ok);
+  });
+}
+var Q={
+ q1:['Du ziehst die Spitze so, dass der Pfeil genau doppelt so lang wird und in dieselbe Richtung zeigt. Was passiert mit den beiden Komponenten?',['Beide werden doppelt so groß.','Nur die Komponente nach rechts wird größer.','Beide werden halb so groß.'],0,'Richtig. Bei gleicher Richtung und doppelter Länge verdoppelt sich jede Komponente. Probiere es aus: von (1 ; 2) nach (2 ; 4).'],
+ q2:['Du schiebst die grüne Kopie nach oben rechts. Was ändert sich an ihren Komponenten (rechts ; oben)?',['Sie werden größer.','Nichts: Es bleibt (2 ; 1).','Sie ändern ihr Vorzeichen.'],1,'Richtig. Verschieben ändert weder Länge noch Richtung, also bleibt es derselbe Vektor.'],
+ q3:['Was macht ein <b>negatives</b> k mit dem Pfeil?',['Er wird kürzer.','Er dreht sich um und zeigt in die Gegenrichtung.','Er bleibt gleich.'],1,'Richtig. Bei k = −1 zeigt der Pfeil genau entgegengesetzt, bei k = −2 außerdem doppelt so lang.'],
+ q4:['Was ergibt (2 ; 1) + (1 ; 2)? Tippe zuerst, dann prüfe es unten mit dem Raster.',['(3 ; 3)','(2 ; 2)','(1 ; 3)'],0,'Richtig. Komponentenweise addieren: 2 + 1 = 3 nach rechts und 1 + 2 = 3 nach oben.'],
+ q5:['Du gibst dem Ball einen Stoß direkt auf das Tor zu (nach oben). Trifft er?',['Ja, er fliegt dorthin, wo der Stoß hinzeigt.','Nein, er fliegt am Tor vorbei, weil er schon nach rechts unterwegs ist.'],1,'Richtig. Der Ball behält seine Bewegung nach rechts und bekommt zusätzlich Bewegung nach oben. Probiere, was stattdessen funktioniert.'],
+ q6:['Du ruderst genau senkrecht zum Ufer (nach oben). Wo kommst du an?',['Genau gegenüber vom Start.','Flussabwärts (rechts) vom Zielpunkt.','Flussaufwärts (links) vom Zielpunkt.'],1,'Richtig. Die Strömung trägt dich nach rechts mit. Um gegenüber anzukommen, musst du schräg gegen die Strömung rudern.']
+};
+document.querySelectorAll('[data-quiz]').forEach(function(e){var q=Q[e.getAttribute('data-quiz')];e.innerHTML=quiz(q[0],q[1],q[2],q[3]);});
+document.addEventListener('click',function(ev){
+  var o=ev.target.closest('.opt');if(!o)return;
+  var q=o.closest('.q');if(!q||q.classList.contains('shown'))return;
+  var ok=o.getAttribute('data-r')==='1';o.classList.add(ok?'right':'wrong');
+  if(!ok){var r=q.querySelector('.opt[data-r="1"]');if(r)r.classList.add('right');}
+  q.classList.add('shown');
+});
+
+/* Station 1 */
+var found={};
+VC($('S1'),{nx:11,ny:11,ox:5,oy:5,init:{x:3,y:4},
+  handles:function(s){return [{k:'t',x:s.x,y:s.y}];},
+  set:function(s,k,u,w){s.x=u;s.y=w;},
+  draw:function(s,X,Y){return '<g class="c3 ds"><line x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(s.x)+'" y2="'+Y(0)+'"/></g><g class="c3 ds"><line x1="'+X(s.x)+'" y1="'+Y(0)+'" x2="'+X(s.x)+'" y2="'+Y(s.y)+'"/></g>'+AR(X(0),Y(0),X(s.x),Y(s.y),'c1','v');},
+  after:function(s){
+    var b2=s.x*s.x+s.y*s.y,b=Math.sqrt(b2);
+    $('S1r').innerHTML=rd([['rechts ; oben',fmt(s.x)+' ; '+fmt(s.y)],['Betrag in m/s',vn(b,2)]])+(b2===25?'<div><small>Betrag 5</small>'+pill('good','Treffer')+'</div>':'');
+    if(b2===25){var key='('+fmt(s.x)+' ; '+fmt(s.y)+')';if(!found[key]){found[key]=1;$('S1f').innerHTML=Object.keys(found).map(function(k){return '<span>'+k+'</span>';}).join('');if(Object.keys(found).length>=2)setGoal('g1');}}
+  }});
+
+/* Station 2a: Kopie verschieben */
+VC($('S2a'),{nx:11,ny:9,ox:3,oy:2,init:{tx:2,ty:3},
+  handles:function(s){return [{k:'t',x:s.tx,y:s.ty}];},
+  set:function(s,k,u,w){s.tx=Math.min(u,8-2);s.ty=Math.min(w,7-1);},
+  draw:function(s,X,Y){return AR(X(0),Y(0),X(2),Y(1),'c1','a')+AR(X(s.tx),Y(s.ty),X(s.tx+2),Y(s.ty+1),'c3','Kopie');},
+  after:function(s){$('S2ar').innerHTML=rd([['Anfang der Kopie',fmt(s.tx)+' ; '+fmt(s.ty)],['Komponenten der Kopie','2 ; 1'],['Komponenten von a','2 ; 1']])+'<div><small>Vergleich</small>'+pill('good','gleicher Vektor')+'</div>';}});
+
+/* Station 2b: k mal a */
+var s2b=VC($('S2b'),{nx:13,ny:7,ox:6,oy:3,init:{k:1},set:function(){},
+  draw:function(s,X,Y){return AR(X(0),Y(0),X(2*s.k),Y(s.k),'c2','k·a')+AR(X(0),Y(0),X(2),Y(1),'c1','a');},
+  after:function(s){
+    var k=s.k;$('S2kv').textContent=vn(k,1);
+    $('S2br').innerHTML=rd([['k·a (rechts ; oben)',vn(2*k,1)+' ; '+vn(k,1)],['Richtung',k===0?'Nullvektor':(k>0?'gleich wie a':'entgegengesetzt')]]);
+    if(k===-2)setGoal('g2');
+  }});
+$('S2k').oninput=function(){s2b.st.k=parseFloat($('S2k').value);s2b.render();};
+
+/* Station 3a: Summe */
+VC($('S3a'),{nx:11,ny:9,ox:2,oy:2,init:{ax:2,ay:1,sx:3,sy:3},
+  handles:function(s){return [{k:'a',x:s.ax,y:s.ay},{k:'s',x:s.sx,y:s.sy}];},
+  set:function(s,k,u,w){if(k==='a'){s.ax=u;s.ay=w;}else{s.sx=u;s.sy=w;}},
+  draw:function(s,X,Y){
+    var bx=s.sx-s.ax,by=s.sy-s.ay;
+    return AR(X(bx),Y(by),X(s.sx),Y(s.sy),'c1','',true)+AR(X(0),Y(0),X(bx),Y(by),'c3','',true)+
+      AR(X(0),Y(0),X(s.ax),Y(s.ay),'c1','a')+AR(X(s.ax),Y(s.ay),X(s.sx),Y(s.sy),'c3','b')+AR(X(0),Y(0),X(s.sx),Y(s.sy),'c2','a+b');},
+  after:function(s){$('S3ar').innerHTML=rd([['a',fmt(s.ax)+' ; '+fmt(s.ay)],['b',fmt(s.sx-s.ax)+' ; '+fmt(s.sy-s.ay)],['a + b',fmt(s.sx)+' ; '+fmt(s.sy)]]);}});
+
+/* Station 3b: Umkehraufgabe */
+var cases=[{a:[1,3],e:[4,2]},{a:[3,0],e:[0,3]},{a:[-2,2],e:[2,1]},{a:[2,-1],e:[-1,-3]},{a:[-3,-1],e:[1,3]}],ci=0,solved={};
+var s3b=VC($('S3b'),{nx:11,ny:9,ox:5,oy:4,init:{dx:0,dy:1},
+  handles:function(s){var c=cases[ci];return [{k:'d',x:c.a[0]+s.dx,y:c.a[1]+s.dy}];},
+  set:function(s,k,u,w){var c=cases[ci];s.dx=u-c.a[0];s.dy=w-c.a[1];},
+  draw:function(s,X,Y){
+    var c=cases[ci];
+    return AR(X(0),Y(0),X(c.a[0]),Y(c.a[1]),'c1','v_A')+AR(X(0),Y(0),X(c.e[0]),Y(c.e[1]),'c2','v_E')+
+      AR(X(c.a[0]),Y(c.a[1]),X(c.a[0]+s.dx),Y(c.a[1]+s.dy),'c3','Δv')+
+      '<circle cx="'+X(c.e[0])+'" cy="'+Y(c.e[1])+'" r="12" fill="none" stroke="var(--ckv)" stroke-width="2.5" stroke-dasharray="4 3"/>';},
+  after:function(s){
+    var c=cases[ci],ok=(c.a[0]+s.dx===c.e[0]&&c.a[1]+s.dy===c.e[1]);
+    $('S3br').innerHTML=rd([[M('{v:v}_A'),fmt(c.a[0])+' ; '+fmt(c.a[1])],[M('{v:v}_E'),fmt(c.e[0])+' ; '+fmt(c.e[1])],[M('Δ{v:v}')+' (deine Spitze)',fmt(s.dx)+' ; '+fmt(s.dy)]])+'<div><small>Ergebnis</small>'+(ok?pill('good','Richtig'):pill('warn','noch nicht'))+'</div>';
+    if(ok){solved[ci]=1;var n=Object.keys(solved).length;$('S3c').textContent=n+' von 3';if(n>=3)setGoal('g3');}
+  }});
+$('S3n').onclick=function(){ci=(ci+1)%cases.length;s3b.st.dx=0;s3b.st.dy=1;s3b.render();};
+
+/* Station 4a: Tor */
+VC($('S4a'),{nx:11,ny:9,ox:4,oy:1,init:{dx:0,dy:3},
+  handles:function(s){return [{k:'e',x:3+s.dx,y:s.dy}];},
+  set:function(s,k,u,w){s.dx=u-3;s.dy=w;},
+  draw:function(s,X,Y){
+    var ex=3+s.dx,ey=s.dy,g='';
+    g+='<line class="tor" x1="'+X(-1.5)+'" y1="'+Y(6)+'" x2="'+X(1.5)+'" y2="'+Y(6)+'"/><text class="tl" x="'+X(0)+'" y="'+(Y(6)-8)+'" text-anchor="middle" style="font-size:14px;font-weight:700">Tor</text>';
+    if(ey>0)g+='<line class="torg" x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(ex/ey*6)+'" y2="'+Y(6)+'"/>';
+    return g+AR(X(0),Y(0),X(3),Y(0),'c1','v_A')+AR(X(3),Y(0),X(ex),Y(ey),'c3','Δv')+AR(X(0),Y(0),X(ex),Y(ey),'c2','v_E');},
+  after:function(s){
+    var ex=3+s.dx,ey=s.dy,hit=ey>0&&Math.abs(ex/ey*6)<=1.5;
+    $('S4ar').innerHTML=rd([[M('Δ{v:v}'),fmt(s.dx)+' ; '+fmt(s.dy)],[M('{v:v}_E'),fmt(ex)+' ; '+fmt(ey)]])+'<div><small>Ergebnis</small>'+(hit?pill('good','Tor!'):pill('bad','vorbei'))+'</div>'+(hit?'<div><small>Beobachtung</small><b style="font-size:.95rem">Δv zeigt schräg nach oben links, nicht aufs Tor.</b></div>':'');
+    if(hit)setGoal('g4');
+  }});
+
+/* Station 4b: Boot */
+VC($('S4b'),{nx:11,ny:8,ox:5,oy:1,init:{x:0,y:3},
+  handles:function(s){return [{k:'t',x:s.x,y:s.y}];},
+  set:function(s,k,u,w){s.x=u;s.y=w;},
+  draw:function(s,X,Y){
+    var bx=s.x+2,by=s.y,g='';
+    g+='<rect class="riv" x="0" y="'+Y(5)+'" width="'+(11*CELL)+'" height="'+(5*CELL)+'"/><line class="bank" x1="0" y1="'+Y(0)+'" x2="'+(11*CELL)+'" y2="'+Y(0)+'"/><line class="bank" x1="0" y1="'+Y(5)+'" x2="'+(11*CELL)+'" y2="'+Y(5)+'"/>';
+    for(var yy=1;yy<5;yy+=2)g+=AR(X(-4),Y(yy),X(-3),Y(yy),'c4','',true)+AR(X(3),Y(yy),X(4),Y(yy),'c4','',true);
+    g+='<polygon class="star" points="'+X(0)+','+(Y(5)-11)+' '+(X(0)+4)+','+(Y(5)-3)+' '+(X(0)+12)+','+(Y(5)-3)+' '+(X(0)+6)+','+(Y(5)+3)+' '+(X(0)+8)+','+(Y(5)+11)+' '+X(0)+','+(Y(5)+6)+' '+(X(0)-8)+','+(Y(5)+11)+' '+(X(0)-6)+','+(Y(5)+3)+' '+(X(0)-12)+','+(Y(5)-3)+' '+(X(0)-4)+','+(Y(5)-3)+'"/>';
+    if(by>0){var xa=5*bx/by;g+='<line class="trk" style="stroke-dasharray:6 5" x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(xa)+'" y2="'+Y(5)+'"/>';}
+    return g+AR(X(0),Y(0),X(s.x),Y(s.y),'c1','v_Antrieb')+AR(X(s.x),Y(s.y),X(bx),Y(by),'c2','v_Fluss')+AR(X(0),Y(0),X(bx),Y(by),'c3','v_Boot');},
+  after:function(s){
+    var bx=s.x+2,by=s.y,ok=by>0&&Math.abs(5*bx/by)<=0.5,txt;
+    if(by<=0)txt=pill('bad','kommt nicht über den Fluss');
+    else if(ok)txt=pill('good','Treffer');
+    else{var xa=5*bx/by;txt=pill('warn',vn(Math.abs(xa),1)+' Kästchen '+(xa>0?'flussabwärts':'flussaufwärts'));}
+    $('S4br').innerHTML=rd([[M('{v:v}_Antrieb'),fmt(s.x)+' ; '+fmt(s.y)],[M('{v:v}_Boot = {v:v}_Antrieb + {v:v}_Fluss'),fmt(bx)+' ; '+fmt(by)]])+'<div><small>Landung</small>'+txt+'</div>';
+    if(ok)setGoal('g5');
+  }});
+
+$('reset').addEventListener('click',function(){location.reload();});
+updGoals();
+
+})();
+</script>
+</body>
+</html>
